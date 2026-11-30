@@ -18,6 +18,9 @@ add_library(revmesh_kernel
   core/profile/volume.cpp
   # TP-3: L0 quality metrics (SPEC S5 six metrics, single-cell + batch).
   core/quality/metrics.cpp
+  # TP-5: L0 io writers (SPEC S6.1 .msh + S6.2 VTU) + writer registry.
+  core/io/msh_writer.cpp
+  core/io/vtu_writer.cpp
 )
 target_include_directories(revmesh_kernel PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(revmesh_kernel PUBLIC cxx_std_20)
@@ -105,3 +108,10 @@ add_executable(test_orchestration
 )
 target_link_libraries(test_orchestration PRIVATE revmesh_orchestration)
 add_test(NAME revmesh_orchestration_test COMMAND test_orchestration)
+
+# TP-5: L0 io writer tests (SPEC S6.1/.2, read-back reconciliation).
+add_executable(test_io
+  tests/test_io.cpp
+)
+target_link_libraries(test_io PRIVATE revmesh_orchestration)
+add_test(NAME revmesh_io_test COMMAND test_io)

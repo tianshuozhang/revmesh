@@ -10,9 +10,11 @@
 #include <memory>
 
 #include "core/orchestration/cylinder_stage.hpp"
+#include "core/orchestration/mesh_view.hpp"
 #include "core/orchestration/pipeline.hpp"
 #include "core/orchestration/quality_stage.hpp"
 #include "core/orchestration/status.hpp"
+#include "core/io/writer.hpp"
 
 namespace {
 
@@ -87,10 +89,21 @@ bool applyOverride(Config& cfg, const char* kv) {
 int main(int argc, char** argv) {
   Config cfg; // S7 defaults (nTheta=64, nRadial=32, nAxial=16, SPEC S7)
 
-  for (int a = 1; a < argc; ++a) {
+  // Optional --out <format> (msh|vtu): write the generated mesh via the
+  // L0 writer registry (TP-5). The output path comes from Config
+  // (output.path + format extension).
+  const char* outFormat = nullptr;
+  int firstArg = 1;
+  if (argc >= 3 && std::strcmp(argv[1], "--out") == 0) {
+    outFormat = argv[2];
+    firstArg = 3;
+  }
+
+  for (int a = firstArg; a < argc; ++a) {
     if (!applyOverride(cfg, argv[a])) {
       std::printf("error: unknown or malformed override '%s'\n", argv[a]);
-      std::printf("usage: %s [section.field=value ...]\n", argv[0]);
+      std::printf("usage: %s [--out msh|vtu] [section.field=value ...]\n",
+                  argv[0]);
       return 2;
     }
   }
@@ -138,6 +151,40 @@ int main(int argc, char** argv) {
       (cfg.geometry.rOut * cfg.geometry.rOut -
        cfg.geometry.rIn * cfg.geometry.rIn) * cfg.geometry.zLen; // [m^3]
   printReport(qualityPtr->report(), analyticVolume);
+
+  // Optional mesh output (TP-5): write the first block through the L0
+  // writer registry. M1 single-block; multi-block arrives with M2 sweep.
+  if (outFormat != nullptr) {
+    auto writer = revmesh::io::WriterRegistry::createWriter(outFormat);
+    if (writer == nullptr) {
+      std::printf("error: unknown output format '%s' (msh|vtu)\n", outFormat);
+      return 2;
+    }
+    // default zone marking: i0/j0 = wall (upstream + body), i1/j1 = farfield
+    revmesh::io::ZoneConfig zones;
+    const revmesh::block::Block& blk = blocks.block(0);
+    const revmesh::orchestration::MeshViewData mv(blk);
+    // path: Config.output.path stem + "." + format
+    char pathBuf[256];
+    std::snprintf(pathBuf, sizeof(pathBuf), "%s.%s", cfg.output.path,
+                  outFormat);
+    revmesh::io::WriterStats writeStats{};
+    const auto t2 = std::chrono::steady_clock::now();
+    const revmesh::io::Status wst =
+        writer->write(pathBuf, mv.view(), zones, &writeStats);
+    const auto t3 = std::chrono::steady_clock::now();
+    const double writeMs =
+        std::chrono::duration<double, std::milli>(t3 - t2).count(); // [ms]
+    if (wst != revmesh::io::Status::kOk) {
+      std::printf("error: write %s failed: %s\n", pathBuf,
+                  revmesh::io::statusName(wst));
+      return 1;
+    }
+    std::printf("wrote %s: nodes=%lld cells=%lld faces=%lld in %.1f ms\n",
+                pathBuf, static_cast<long long>(writeStats.nodeCount),
+                static_cast<long long>(writeStats.cellCount),
+                static_cast<long long>(writeStats.faceCount), writeMs);
+  }
 
   return 0;
 }
