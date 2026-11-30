@@ -13,7 +13,11 @@ endif()
 # L0 kernel — no dependencies on upper layers
 # ---------------------------------------------------------------------------
 add_library(revmesh_kernel
-  core/math/placeholder.cpp
+  # TP-1: core/math + core/profile are header-only; volume.cpp is the
+  # self-contained header compile-check TU (DEVELOPMENT.md §4.6.6).
+  core/profile/volume.cpp
+  # TP-3: L0 quality metrics (SPEC S5 six metrics, single-cell + batch).
+  core/quality/metrics.cpp
 )
 target_include_directories(revmesh_kernel PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(revmesh_kernel PUBLIC cxx_std_20)
@@ -59,3 +63,35 @@ add_executable(revmesh_tests
 )
 target_link_libraries(revmesh_tests PRIVATE revmesh_orchestration)
 add_test(NAME revmesh_placeholder_test COMMAND revmesh_tests)
+
+add_executable(test_block
+  tests/test_block.cpp
+)
+target_link_libraries(test_block PRIVATE revmesh_kernel)
+add_test(NAME revmesh_block_test COMMAND test_block)
+
+add_executable(test_topology
+  tests/test_topology.cpp
+)
+target_link_libraries(test_topology PRIVATE revmesh_kernel)
+add_test(NAME revmesh_topology_test COMMAND test_topology)
+
+# TP-1 tests (L0 math + profile), RM_EXPECT style per test_placeholder.cpp
+add_executable(test_math
+  tests/test_math.cpp
+)
+target_link_libraries(test_math PRIVATE revmesh_kernel)
+add_test(NAME revmesh_math_test COMMAND test_math)
+
+add_executable(test_profile
+  tests/test_profile.cpp
+)
+target_link_libraries(test_profile PRIVATE revmesh_kernel)
+add_test(NAME revmesh_profile_test COMMAND test_profile)
+
+# TP-3: L0 quality metrics tests (SPEC S5, analytic constructions).
+add_executable(test_quality
+  tests/test_quality.cpp
+)
+target_link_libraries(test_quality PRIVATE revmesh_kernel)
+add_test(NAME revmesh_quality_test COMMAND test_quality)
