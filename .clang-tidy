@@ -1,0 +1,25 @@
+# RevMesh clang-tidy configuration (DEVELOPMENT.md §4.6.8)
+# Core rule subsets; noise-generating checks disabled.
+Checks: >
+  bugprone-*,
+  performance-*,
+  readability-function-size,
+  readability-identifier-naming,
+  readability-redundant-control-flow,
+  readability-delete-null-pointer,
+  readability-non-const-var-in-const-cond,
+  cert-err34-c,
+  cert-err52-cpp,
+  cert-flp30-c,
+  cert-oop50-cpp,
+  cert-str34-c,
+  cppcoreguidelines-narrowing-conversions,
+  clang-diagnostic-float-equal,
+  -bugprone-easily-swappable-parameters,
+  -readability-identifier-length,
+  -readability-function-cognitive-complexity,
+  -bugprone-narrowing-conversions,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+WarningsAsErrors: ''
+FormatStyle: file
+HeaderFilterRegex: 'core/.*\.hpp$|bindings/.*\.hpp$|apps/.*\.hpp$'

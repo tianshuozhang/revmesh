@@ -1,0 +1,29 @@
+---
+BasedOnStyle: LLVM
+Standard: c++20
+ColumnLimit: 100
+IndentWidth: 2
+AccessModifierOffset: -2
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AlwaysBreakTemplateDeclarations: Yes
+DerivePointerAlignment: false
+PointerAlignment: Left
+IncludeBlocks: Preserve
+SortIncludes: CaseSensitive
+IncludeCategories:
+  # own header (angle brackets form never occurs for own header; quoted, same stem)
+  - Regex: '^"[a-z_0-9]+/[a-z_0-9]+\.hpp"$'
+    Priority: 0
+  # C system headers
+  - Regex: '^<[^/]+\.h>$'
+    Priority: 1
+  # C++ standard library
+  - Regex: '^<[a-z_0-9]+>$'
+    Priority: 2
+  # third-party
+  - Regex: '^<(fmt|pybind11|spdlog|Eigen)/.*>$'
+    Priority: 3
+  # this library's other headers
+  - Regex: '^".*\.hpp"$'
+    Priority: 4
