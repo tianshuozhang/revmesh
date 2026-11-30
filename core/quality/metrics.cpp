@@ -306,12 +306,18 @@ double volumeSmoothness(double volumeA, double volumeB) {
 
 QualityReport qualityReport(const double* x, const double* y,
                            const double* z, int32_t nx, int32_t ny,
-                           int32_t nz, const int32_t* neighborLink) {
+                           int32_t nz, const int32_t* neighborLink,
+                           bool kPeriodic) {
   QualityReport report;
   const std::size_t sx = static_cast<std::size_t>(nx); // i stride 1 (i-major)
   const std::size_t sy = static_cast<std::size_t>(ny);
   const std::size_t sk = static_cast<std::size_t>(nz);
-  const std::size_t cellCountI = (sx - 1) * (sy - 1) * (sk - 1);
+  // With a periodic k dimension the k=0 and k=sk-1 node planes are the
+  // same physical plane (wrap-around), so there are sk cells along k
+  // (cell k=sk-1 spans nodes sk-1 -> 0), not sk-1. See the k-modulo
+  // note at nodeAt below.
+  const std::size_t kc = kPeriodic ? sk : sk - 1; // cells along k
+  const std::size_t cellCountI = (sx - 1) * (sy - 1) * kc;
   report.cellCount = static_cast<int32_t>(cellCountI);
   report.jacobianMin = 1e300;   // dimensionless sentinel
   report.skewnessMax = -1.0;    // dimensionless sentinel
@@ -323,11 +329,15 @@ QualityReport qualityReport(const double* x, const double* y,
   // loops below write into it without allocating, §4.6.3 rule 5).
   std::vector<double> cellVolumes(cellCountI, 0.0);
 
-  // Flat node index of (i, j, k) per the storage contract.
+  // Flat node index of (i, j, k) per the storage contract. The k index
+  // wraps modulo sk when the grid is k-periodic (k = sk identifies node
+  // plane 0).
   const auto nodeAt = [&](std::size_t i, std::size_t j, std::size_t k) {
-    return i + sx * (j + sy * k);
+    const std::size_t kk = kPeriodic ? (k % sk) : k;
+    return i + sx * (j + sy * kk);
   };
-  // Flat cell index of cell (i, j, k), same i-major order.
+  // Flat cell index of cell (i, j, k), same i-major order. Cell k range
+  // is [0, kc): with periodic k the wrap cell (k = sk-1) exists.
   const auto cellAt = [&](std::size_t i, std::size_t j, std::size_t k) {
     return i + (sx - 1) * (j + (sy - 1) * k);
   };
@@ -357,7 +367,7 @@ QualityReport qualityReport(const double* x, const double* y,
   bool anyOrtho = false;
   std::size_t failed = 0;
 
-  for (std::size_t k = 0; k + 1 < sk; ++k) {
+  for (std::size_t k = 0; k < kc; ++k) {
     for (std::size_t j = 0; j + 1 < sy; ++j) {
       for (std::size_t i = 0; i + 1 < sx; ++i) {
         double cx[8];
@@ -380,9 +390,13 @@ QualityReport qualityReport(const double* x, const double* y,
 
         // ---- per-cell orthogonality over faces that have a neighbor ----
         double cellOrthoMin = 1e300;
+        // k neighbors wrap modulo kc when periodic (cell k=kc-1's +k
+        // neighbor is cell 0); dK holds the resolved indices.
+        const std::size_t kPrev = kPeriodic ? (k == 0 ? kc - 1 : k - 1) : (k > 0 ? k - 1 : 0);
+        const std::size_t kNext = kPeriodic ? ((k + 1) % kc) : k + 1;
         const std::size_t dI[6] = {i > 0 ? i - 1 : 0, i + 1, i, i, i, i};
         const std::size_t dJ[6] = {j, j, j > 0 ? j - 1 : 0, j + 1, j, j};
-        const std::size_t dK[6] = {k, k, k, k, k > 0 ? k - 1 : 0, k + 1};
+        const std::size_t dK[6] = {k, k, k, k, kPrev, kNext};
         // Validity of each direction -i,+i,-j,+j,-k,+k: the neighbor cell
         // (a full cell, all 8 corners) must lie inside the grid. A cell at
         // index c spans node indices c..c+1, so neighbor cell (i+1, j, k)
@@ -391,14 +405,16 @@ QualityReport qualityReport(const double* x, const double* y,
         // (j+1 / k+1 equivalents in the others). The strict in-grid check
         // for direction d is: neighbor cell index in d in [0, extent-2]
         // (cells, not nodes) and the gather only reaches nodes the cell
-        // spans. Validity per direction (cell-index bounds, all dims):
+        // spans. Validity per direction (cell-index bounds, all dims; k
+        // directions are always valid when periodic — the wrap cell is a
+        // real in-grid cell):
         const bool valid[6] = {
             i > 0 && i - 1 + 2 < sx, // -i neighbor cell (i-1,j,k): spans nodes i-1..i
             i + 1 + 1 < sx,          // +i neighbor cell (i+1,j,k): spans i+1..i+2
             j > 0 && j - 1 + 2 < sy, // -j
             j + 1 + 1 < sy,          // +j
-            k > 0 && k - 1 + 2 < sk, // -k
-            k + 1 + 1 < sk,          // +k
+            kPeriodic || (k > 0 && k - 1 + 2 < sk), // -k
+            kPeriodic || (k + 1 + 1 < sk),          // +k
         };
         // Face index of this cell for each direction (i0,i1,j0,j1,k0,k1).
         const int32_t faceIdx[6] = {0, 1, 2, 3, 4, 5};
@@ -440,7 +456,7 @@ QualityReport qualityReport(const double* x, const double* y,
       smoothnessMax = r;
     }
   };
-  for (std::size_t k = 0; k + 1 < sk; ++k) {
+  for (std::size_t k = 0; k < kc; ++k) {
     for (std::size_t j = 0; j + 1 < sy; ++j) {
       for (std::size_t i = 0; i + 1 < sx; ++i) {
         const std::size_t c = cellAt(i, j, k);
@@ -450,8 +466,11 @@ QualityReport qualityReport(const double* x, const double* y,
         if (j + 2 < sy) {
           smoothPair(cellVolumes[c], cellVolumes[cellAt(i, j + 1, k)]);
         }
-        if (k + 2 < sk) {
-          smoothPair(cellVolumes[c], cellVolumes[cellAt(i, j, k + 1)]);
+        // k+ neighbor pair: for periodic k all kc cells have a k+ neighbor
+        // (the last wraps to 0); for non-periodic only k+2 < sk.
+        if (kPeriodic || k + 2 < sk) {
+          const std::size_t kn = kPeriodic ? ((k + 1) % kc) : (k + 1);
+          smoothPair(cellVolumes[c], cellVolumes[cellAt(i, j, kn)]);
         }
         if (neighborLink != nullptr &&
             neighborLink[c] >= 0) {

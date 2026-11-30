@@ -52,6 +52,10 @@ private:
 /// \param ny node count along j (local eta), dimensionless, >= 2
 /// \param nz node count along k (local zeta), dimensionless, >= 2
 /// \param neighborLink describes face adjacency (see below), may be null
+/// \param kPeriodic whether the k dimension is periodic (the k=0 and
+///        k=nz-1 node planes coincide; there are nz cells along k, with
+///        the wrap cell spanning nodes nz-1 -> 0). Default false = plain
+///        open grid (nz-1 cells along k).
 /// \returns QualityReport with deterministic serial-reduced aggregates
 /// \note firstLayerThickness is reported for the j=0 -> j=1 column pair
 /// (near-wall interpretation, SPEC S5); volumeSmoothness is the max
@@ -64,11 +68,13 @@ private:
 /// complete for a single grid.
 QualityReport qualityReport(const double* x, const double* y,
                            const double* z, int32_t nx, int32_t ny,
-                           int32_t nz, const int32_t* neighborLink);
+                           int32_t nz, const int32_t* neighborLink,
+                           bool kPeriodic = false);
 
 /// Concept: a minimal block-like view exposing node count and SoA
 /// coordinate access. Satisfying this is all quality needs (keeps TP-3
-/// decoupled from core/block).
+/// decoupled from core/block). kPeriodic() is optional; when present it
+/// declares the k dimension periodic for the qualityReport call.
 template <typename BlockLikeT>
 concept BlockLike = requires(const BlockLikeT b) {
   { b.nodeCount() } -> std::same_as<int32_t>;
@@ -78,6 +84,7 @@ concept BlockLike = requires(const BlockLikeT b) {
   { b.nx() } -> std::same_as<int32_t>;
   { b.ny() } -> std::same_as<int32_t>;
   { b.nz() } -> std::same_as<int32_t>;
+  requires !requires { b.kPeriodic(); } || requires { { b.kPeriodic() } -> std::same_as<bool>; };
 };
 
 /// \brief Template batch entry for any BlockLike view.
@@ -85,11 +92,19 @@ concept BlockLike = requires(const BlockLikeT b) {
 /// \param neighborLink optional i+ face neighbor flat-cell indices
 /// (cellCount entries, -1 = none), may be null
 /// \returns QualityReport (deterministic serial reduction)
+/// \note The view may expose kPeriodic() (bool) — when present and true
+/// the k dimension is treated as periodic (see the raw-pointer overload).
 template <BlockLike BlockLikeT>
 QualityReport qualityReport(const BlockLikeT& block,
                             const int32_t* neighborLink = nullptr) {
-  return qualityReport(block.x(), block.y(), block.z(), block.nx(),
-                      block.ny(), block.nz(), neighborLink);
+  if constexpr (requires { block.kPeriodic(); }) {
+    return qualityReport(block.x(), block.y(), block.z(), block.nx(),
+                         block.ny(), block.nz(), neighborLink,
+                         block.kPeriodic());
+  } else {
+    return qualityReport(block.x(), block.y(), block.z(), block.nx(),
+                         block.ny(), block.nz(), neighborLink);
+  }
 }
 
 } // namespace quality

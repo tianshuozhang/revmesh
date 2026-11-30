@@ -137,20 +137,11 @@ double volumeSmoothness(double volumeA, double volumeB);
 /// \brief Batch quality report over an SoA hexahedral node grid
 /// (raw-array core of reduce.hpp's qualityReport; defined in metrics.cpp
 /// to keep the TP-3 file list fixed). Storage contract and parameters are
-/// documented on the wrapper in core/quality/reduce.hpp.
-/// \param x node x-coordinates [L], nx*ny*nz entries, i-major then j then k
-/// \param y node y-coordinates [L]
-/// \param z node z-coordinates [L]
-/// \param nx node count along i (local xi), dimensionless, >= 2
-/// \param ny node count along j (local eta), dimensionless, >= 2
-/// \param nz node count along k (local zeta), dimensionless, >= 2
-/// \param neighborLink optional array of cellCount entries: flat neighbor
-/// cell index across each cell's i+ face (-1 = none); may be null
-/// \returns QualityReport with deterministic serial-reduced aggregates
-/// \pre x, y, z valid for nx*ny*nz entries
-QualityReport qualityReport(const double* x, const double* y,
-                           const double* z, int32_t nx, int32_t ny,
-                           int32_t nz, const int32_t* neighborLink);
+/// documented on the wrapper in core/quality/reduce.hpp — **the only
+/// declaration lives there** (reduce.hpp); this comment documents the
+/// definition site.
+/// \note Declaration and default arguments: see reduce.hpp. Defining
+/// qualityReport here again would create ambiguous overloads.
 
 } // namespace quality
 } // namespace revmesh

@@ -34,7 +34,10 @@ target_link_libraries(revmesh_stages PUBLIC revmesh_kernel)
 # L2 orchestration — depends only on L1
 # ---------------------------------------------------------------------------
 add_library(revmesh_orchestration
-  core/orchestration/placeholder.cpp
+  # TP-4: L2 pipeline — Status/Config/PipelineStage + cylinder O-grid
+  # generation stage + quality stage (header-only status/config/pipeline).
+  core/orchestration/cylinder_stage.cpp
+  core/orchestration/quality_stage.cpp
 )
 target_link_libraries(revmesh_orchestration PUBLIC revmesh_stages)
 
@@ -95,3 +98,10 @@ add_executable(test_quality
 )
 target_link_libraries(test_quality PRIVATE revmesh_kernel)
 add_test(NAME revmesh_quality_test COMMAND test_quality)
+
+# TP-4: L2 orchestration pipeline tests (config/pipeline/cylinder/quality).
+add_executable(test_orchestration
+  tests/test_orchestration.cpp
+)
+target_link_libraries(test_orchestration PRIVATE revmesh_orchestration)
+add_test(NAME revmesh_orchestration_test COMMAND test_orchestration)
