@@ -237,3 +237,16 @@ target_link_libraries(micro_smooth
   PRIVATE revmesh_stages
   PRIVATE ${OpenMP_CXX_LIBRARIES}
 )
+
+# TP-13: 10^7-cell strong-scaling benchmark (sweep+smooth kernel, M3 exit
+# criterion 10^7 < 60 s; not a test — timing noise must not gate CI).
+#   OMP_PROC_BIND=close OMP_PLACES=cores ./build-release/scaling_smooth \
+#     460 64 340 50 3 1 8 16 32 64 128
+add_executable(scaling_smooth
+  bench/scaling_smooth.cpp
+)
+target_compile_options(scaling_smooth PRIVATE ${OpenMP_CXX_FLAGS})
+target_link_libraries(scaling_smooth
+  PRIVATE revmesh_stages
+  PRIVATE ${OpenMP_CXX_LIBRARIES}
+)

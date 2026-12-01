@@ -1,0 +1,11 @@
+# scaling_smooth (TP-13 / M3 exit) — F1 caliber
+# ni=460 nj=64 nTheta=340 cells=9987840 nodes=10166000
+# iters=50 reps=3 (median of reps reported)
+# OMP_PROC_BIND=close OMP_PLACES=cores OMP_NUM_THREADS(env)=<unset>
+# loadavg: 28.88 21.79 23.91 6/4995 266610
+# max_threads(runtime)=160
+#
+# threads sweep_med_s smooth_med_s total_med_s speedup efficiency
+64 0.055 3.752 3.807 1.00 0.016
+128 0.055 7.735 7.790 0.49 0.004
+# loadavg (end): 45.83 26.43 25.38 9/5113 267796

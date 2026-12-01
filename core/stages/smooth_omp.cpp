@@ -111,8 +111,66 @@ SmoothResult smoothBlockOmp(const SmoothInput& in) {
   // Metric coefficient planes (shared, node-partitioned writes — see file
   // header loop-1 argument; no cacheline padding needed because no two
   // threads ever write the same entry).
-  std::vector<double> axx(nn), ayy(nn), azz(nn);        // a_xi/a_eta/a_zeta
-  std::vector<double> bxy(nn), bxz(nn), byz(nn);        // cross cofactors
+  // Storage only (reserve + resize, no master-thread value-init): the pages
+  // are first-touched by the SAME parallel team that writes them in loop 1
+  // (the zeroing pass below replicates the loop-1 collapse(2)/static
+  // workshare), so each page is NUMA-local to the thread that writes/reads
+  // it every iteration. std::vector's value-init would first-touch all
+  // 488 MB on the master thread's node — 3/4 remote on NCS's 4 NUMA
+  // nodes. Arithmetic values are identical (the arrays are fully
+  // overwritten by loop 1 before any read; boundary entries are zeroed
+  // once, serially, and never read by loop 2 — only interior nodes are
+  // updated and each loads its own six coefficients).
+  std::vector<double> axx;  // a_xi/a_eta/a_zeta (3 planes, 3 arrays)
+  axx.resize(nn);
+  std::vector<double> ayy, azz, bxy, bxz, byz;
+  ayy.resize(nn);
+  azz.resize(nn);
+  bxy.resize(nn);
+  bxz.resize(nn);
+  byz.resize(nn);
+  {
+    // First-touch zeroing with the exact loop-1 workshare pattern: thread T
+    // touches exactly the entries it writes every iteration.
+#pragma omp parallel for collapse(2) schedule(static)
+    for (int32_t i = iLo; i <= iHi; ++i) {
+      for (int32_t j = jLo; j <= jHi; ++j) {
+        for (int32_t k = kLo; k <= kHi; ++k) {
+          const std::size_t n0 =
+              static_cast<std::size_t>(blk.grid().flat(i, j, k));
+          axx[n0] = 0.0;
+          ayy[n0] = 0.0;
+          azz[n0] = 0.0;
+          bxy[n0] = 0.0;
+          bxz[n0] = 0.0;
+          byz[n0] = 0.0;
+        }
+      }
+    }
+    // Boundary rings (nodes outside the interior i/j/k box) were NOT
+    // zeroed by the parallel pass — value-init them now, serially (O(surface)
+    // nodes, never read by loop 2; only interior nodes update and each
+    // loads its own six coefficients).
+    for (int32_t i = 0; i < ni; ++i) {
+      for (int32_t j = 0; j < nj; ++j) {
+        for (int32_t k = 0; k < nk; ++k) {
+          const bool interior = (i >= iLo && i <= iHi && j >= jLo &&
+                                 j <= jHi && k >= kLo && k <= kHi);
+          if (interior) {
+            continue;
+          }
+          const std::size_t n0 =
+              static_cast<std::size_t>(blk.grid().flat(i, j, k));
+          axx[n0] = 0.0;
+          ayy[n0] = 0.0;
+          azz[n0] = 0.0;
+          bxy[n0] = 0.0;
+          bxz[n0] = 0.0;
+          byz[n0] = 0.0;
+        }
+      }
+    }
+  }
 
   // Color-partitioned interior node lists (flat ids), built once.
   std::vector<std::vector<int64_t>> colorNodes(
