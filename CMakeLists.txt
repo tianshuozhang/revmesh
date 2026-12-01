@@ -80,12 +80,30 @@ add_library(revmesh_orchestration
 target_link_libraries(revmesh_orchestration PUBLIC revmesh_stages)
 
 # ---------------------------------------------------------------------------
-# L3 bindings — depends only on L2 public API
+# L3 bindings — depends only on L2 public API (TP-12).
+# Route decision: pybind11 is NOT available on NCS (Python 3.9.9, no
+# importable module, no installable wheel from the intranet mirror), so the
+# binding is a plain C API (extern "C" in bindings/revmesh_py.cpp) consumed
+# from Python via the standard-library ctypes module — zero third-party
+# dependencies. revmesh_bindings stays the C++ archive for the C API;
+# revmesh_shared is the shared library ctypes actually loads.
 # ---------------------------------------------------------------------------
 add_library(revmesh_bindings
-  bindings/placeholder.cpp
+  bindings/revmesh_py.cpp
 )
 target_link_libraries(revmesh_bindings PRIVATE revmesh_orchestration)
+
+add_library(revmesh_shared SHARED
+  bindings/revmesh_py.cpp
+)
+target_link_libraries(revmesh_shared PRIVATE revmesh_orchestration)
+set_target_properties(revmesh_shared PROPERTIES
+  OUTPUT_NAME "revmesh_shared"
+)
+# The shared library pulls the whole L2->L1->L0 archive chain (ASan-instrumented
+# in debug/test builds); every archive object must be PIC for the shared link.
+set_target_properties(revmesh_kernel revmesh_stages revmesh_orchestration
+  PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ---------------------------------------------------------------------------
 # CLI application (L3)

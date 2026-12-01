@@ -95,7 +95,11 @@ SweepResult makeF1Block() {
 /// Deep copy of a block's coordinates into a fresh Block with the same
 /// grid semantics (extents + periodicity — Block has no copy helper and
 /// the stage writes in place, so tests rebuild a twin block).
-revmesh::block::Block cloneBlock(const revmesh::block::Block& src) {
+/// \note Currently unused (kept as the documented twin-block helper for
+/// follow-up tests; release -Werror=unused-function is silenced by the
+/// [[maybe_unused]] attribute rather than deleting documented API).
+[[maybe_unused]] revmesh::block::Block cloneBlock(
+    const revmesh::block::Block& src) {
   const int32_t ni = src.grid().extent(0);
   const int32_t nj = src.grid().extent(1);
   const int32_t nk = src.grid().extent(2);

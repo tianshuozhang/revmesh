@@ -140,7 +140,8 @@ int test_smooth_convergence_history() {
   const SmoothResult res = smoothBlock(in);
   RM_EXPECT(res.status == SmoothResult::Status::kOk);
   RM_EXPECT(res.iterations >= 20);
-  RM_EXPECT(res.maxDeltaHistory.size() == res.iterations);
+  RM_EXPECT(res.maxDeltaHistory.size() ==
+            static_cast<std::size_t>(res.iterations));
 
   const std::size_t hist = res.maxDeltaHistory.size();
   double prev = res.maxDeltaHistory[0]; // [m]
