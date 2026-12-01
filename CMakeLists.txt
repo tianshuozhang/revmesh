@@ -36,6 +36,8 @@ add_library(revmesh_stages
   core/stages/block2d.cpp
   # TP-8: sweep stage (SPEC S2.4: arbitrary-profile swept 3D block).
   core/stages/sweep.cpp
+  # TP-10: TTM elliptic smoother stage (SPEC S3.1–S3.3, serial multicolor GS).
+  core/stages/smooth.cpp
 )
 target_link_libraries(revmesh_stages PUBLIC revmesh_kernel)
 
@@ -160,3 +162,10 @@ add_executable(test_conformity
 )
 target_link_libraries(test_conformity PRIVATE revmesh_orchestration)
 add_test(NAME revmesh_conformity_test COMMAND test_conformity)
+
+# TP-10: TTM elliptic smoother tests (SPEC S3.1–S3.3, DoD ①–⑤).
+add_executable(test_smooth
+  tests/test_smooth.cpp
+)
+target_link_libraries(test_smooth PRIVATE revmesh_stages)
+add_test(NAME revmesh_smooth_test COMMAND test_smooth)
