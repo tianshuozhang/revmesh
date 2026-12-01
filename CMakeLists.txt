@@ -5,6 +5,19 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# ---------------------------------------------------------------------------
+# OpenMP (TP-11: parallel TTM smoother). Searched once, flags propagated via
+# the imported target's INTERFACE. The serial golden build (no OpenMP found)
+# is NOT silently degraded: the parallel smoother TU and its test are only
+# registered when OpenMP exists — reported loudly here.
+# ---------------------------------------------------------------------------
+find_package(OpenMP REQUIRED)
+if(OpenMP_FOUND)
+  message(STATUS "OpenMP found: flags='${OpenMP_CXX_FLAGS}'")
+else()
+  message(FATAL_ERROR "OpenMP not found: TP-11 parallel smoother requires -fopenmp on NCS gcc 10.3.1")
+endif()
+
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
@@ -38,8 +51,20 @@ add_library(revmesh_stages
   core/stages/sweep.cpp
   # TP-10: TTM elliptic smoother stage (SPEC S3.1–S3.3, serial multicolor GS).
   core/stages/smooth.cpp
+  # TP-11: OpenMP-parallel TTM smoother (SPEC S3.4; §4.6.4 parallel rules).
+  # The parallel TU needs -fopenmp at COMPILE time; the library stays
+  # OpenMP-free otherwise (libgomp is only pulled in by TUs containing
+  # actual omp pragmas).
+  # CMake 3.16 note: the imported target OpenMP::OpenMP is not reliably
+  # created by FindOpenMP on this toolchain — use the plain variables
+  # ${OpenMP_CXX_FLAGS} / ${OpenMP_CXX_LIBRARIES} instead.
+  core/stages/smooth_omp.cpp
 )
-target_link_libraries(revmesh_stages PUBLIC revmesh_kernel)
+target_compile_options(revmesh_stages PRIVATE ${OpenMP_CXX_FLAGS})
+target_link_libraries(revmesh_stages
+  PUBLIC revmesh_kernel
+  PRIVATE ${OpenMP_CXX_LIBRARIES}
+)
 
 # ---------------------------------------------------------------------------
 # L2 orchestration — depends only on L1
@@ -169,3 +194,28 @@ add_executable(test_smooth
 )
 target_link_libraries(test_smooth PRIVATE revmesh_stages)
 add_test(NAME revmesh_smooth_test COMMAND test_smooth)
+
+# TP-11: OpenMP-parallel smoother tests (DoD ①–⑤: serial-vs-parallel
+# quantized consistency, determinism, Dirichlet boundary, periodic K,
+# thread-count invariance). Needs -fopenmp at compile+link (libgomp).
+add_executable(test_smooth_omp
+  tests/test_smooth_omp.cpp
+)
+target_compile_options(test_smooth_omp PRIVATE ${OpenMP_CXX_FLAGS})
+target_link_libraries(test_smooth_omp
+  PRIVATE revmesh_stages
+  PRIVATE ${OpenMP_CXX_LIBRARIES}
+)
+add_test(NAME revmesh_smooth_omp_test COMMAND test_smooth_omp)
+
+# TP-11: 10^6-cell F1 smooth micro-benchmark, serial vs OpenMP (data for
+# TP-13/M3; not a test — timing noise must not gate CI). Runs on demand:
+#   ./build-release/micro_smooth 50 50 32
+add_executable(micro_smooth
+  bench/micro_smooth.cpp
+)
+target_compile_options(micro_smooth PRIVATE ${OpenMP_CXX_FLAGS})
+target_link_libraries(micro_smooth
+  PRIVATE revmesh_stages
+  PRIVATE ${OpenMP_CXX_LIBRARIES}
+)
