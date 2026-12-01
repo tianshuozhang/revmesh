@@ -1,0 +1,22 @@
+
+{
+  "mesh": "bench/results/2026-12-01/b1/gmsh_f1_geo.msh",
+  "cellCount": 27900,
+  "totalCellCountAllTypes": 35906,
+  "quadFaceRecords": 7380,
+  "hexaFraction": 0.7770289088174678,
+  "hexaFractionVolumeCells": 1.0,
+  "invertedCellCount": 0,
+  "jacobianMin": 0.765432098673006,
+  "skewnessMax": 0.03333333351366334,
+  "orthogonalityMin": 0.9999999999999996,
+  "totalVolume": 6256.028526569061,
+  "firstLayerThicknessMin": 0.9999999999999999,
+  "firstLayerThicknessMedian": 0.9999999999999999,
+  "volumeSmoothnessMax": 1.4691358026484642,
+  "declaredSimplifications": [
+    "first-layer: innermost-radius-band node-column distances (geometric grouping, not block j-indices)",
+    "volume smoothness / orthogonality: .msh face graph (shared-quad adjacency), not block neighbor tables",
+    "volume: divergence-theorem closed form (S5 option B)"
+  ]
+}

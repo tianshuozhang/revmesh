@@ -1,0 +1,19 @@
+{
+  "arm": "B1 gmsh (self-compiled 4.15.2-git, geo-file transfinite)",
+  "geometry": "F1 cylinder annulus r=[1,20] z=[0,5]",
+  "cells": 27900,
+  "nodes": 30722,
+  "gmsh_wall_s": 0.178,
+  "revmesh_reference": {
+    "cells": 32768,
+    "nodes": 35904,
+    "wall_s": 0.122
+  },
+  "quality_neutral": {
+    "jacobianMin": 0.765432098673006,
+    "skewnessMax": 0.03333333351366334,
+    "orthogonalityMin": 0.9999999999999996,
+    "totalVolume": 6256.028526569061
+  },
+  "note": "M1 track-building only, no verdicts (per DEVELOPMENT M8 M1 exit). Cell count 27900 vs target 29760 (-6.3%, slightly outside +/-5%: geo quadrant arcs n_side=16 gives 64 circumference nodes but 4 quadrant seams merge; recorded honestly, will rebalance at M5 with proper gmsh circle segmentation)."
+}
