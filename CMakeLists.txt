@@ -144,3 +144,19 @@ add_executable(test_sweep
 )
 target_link_libraries(test_sweep PRIVATE revmesh_orchestration)
 add_test(NAME revmesh_sweep_test COMMAND test_sweep)
+
+# TP-9: golden tests (M2 exit — quantized-text FNV-1a hashes, §4.6.9;
+# baselines generated on NCS, see tests/golden/README.md).
+add_executable(test_golden
+  tests/test_golden.cpp
+)
+target_link_libraries(test_golden PRIVATE revmesh_orchestration)
+add_test(NAME revmesh_golden_test COMMAND test_golden)
+
+# TP-9: interface-conformity tests (DEVELOPMENT §9 risk item — shared-face
+# node correspondence + mismatch rejection).
+add_executable(test_conformity
+  tests/test_conformity.cpp
+)
+target_link_libraries(test_conformity PRIVATE revmesh_orchestration)
+add_test(NAME revmesh_conformity_test COMMAND test_conformity)

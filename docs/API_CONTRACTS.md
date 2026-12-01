@@ -1,27 +1,33 @@
 # RevMesh API 契约（API_CONTRACTS）
 
-> 版本：v1.0（**L0 契约冻结**，M1 / TP-6）
+> 版本：v1.1（**stage 契约第一批冻结**：block2d/sweep，M2 / TP-9；
+> 变更记录见文末附录）
 > 日期：2026-12-01
-> 依据：DEVELOPMENT.md v0.6 §4.3（冻结时序：M1 只冻 L0）、
-> SPEC_ALGORITHMS.md S1/S5/S6、现有 L0 代码（TP-1..TP-5 交付物）
-> 效力：本文档 L0 部分一经冻结即为 L0 公开接口的**唯一契约**；
-> 此后任何 L0 接口变更必须走 RFC（文档修订：版本号+变更记录先行，
-> DEVELOPMENT.md §4.3）。签名以本文件抄录为准，与头文件不一致时
-> 以先修订本文件、再改代码的顺序闭环。
+> 依据：DEVELOPMENT.md v0.6 §4.3（冻结时序：M2 退出冻 stage 契约
+> 第一批）、SPEC_ALGORITHMS.md S1/S2/S5/S6、现有 L0/L1/L2 代码
+> （TP-1..TP-8 交付物）
+> 效力：本文档 L0 部分（v1.0）与第 8 章 stage 契约第一批（v1.1）一经
+> 冻结即为对应公开接口的**唯一契约**；此后任何冻结接口变更必须走 RFC
+> （文档修订：版本号+变更记录先行，DEVELOPMENT.md §4.3）。签名以本
+> 文件抄录为准，与头文件不一致时以先修订本文件、再改代码的顺序闭环。
 
 ---
 
 ## 0. 冻结范围声明
 
-**本次冻结（v1.0）：L0 全部六个模块**——math / profile / block /
-topology / quality / io（数据结构与棱/角/面编号约定）。
+**本次冻结（v1.1，M2 / TP-9）：第 8 章 stage 契约第一批**——
+block2d / sweep（含 Status 镜像枚举、r_s(z) 插值与 chord 体积口径、
+L2 SweepStage 的 Config 字段映射）。
 
-**不冻结（占位，待 M2/M4 退出时分别冻结）**：
-- 第 8 章 stage 契约第一部分（block2d / sweep）：**待 M2**；
+**此前冻结（v1.0，M1 / TP-6）：L0 全部六个模块**——math / profile /
+block / topology / quality / io（数据结构与棱/角/面编号约定）。
+
+**不冻结（占位，待 M4 退出时冻结）**：
 - 第 9 章 stage 契约第二部分（march）：**待 M4**。
 
 依据 DEVELOPMENT.md §4.3：M1 不冻 stage 契约，此时各 stage 尚无
 真实实现，冻结将是制度化猜测；M2/M4 退出时契约有实现校准后再冻。
+本次 M2 冻结的两契约已有 TP-7/TP-8 真实实现校准（ctest 11/11 全绿）。
 
 ---
 
@@ -635,10 +641,147 @@ class VtuWriter final : public Writer { /* registry 名 "vtu" */
 
 ---
 
-## 8. Stage 契约第一部分（block2d / sweep）——**待 M2**（占位）
+## 8. Stage 契约第一部分（block2d / sweep）——**v1.1 冻结（M2 / TP-9）**
 
-M2 退出（TP-9）时冻结。届时内容：StageInput/StageOutput 对
-block2d/sweep 的语义细化（拐点对齐、周期闭合、界面共形表约定）。
+**冻结声明（DEVELOPMENT.md §4.3）**：block2d 与 sweep 两 stage 契约自本
+TP（TP-9 / M2 退出）起冻结；此后任何签名或语义变更必须走 RFC（文档
+修订：版本号 + 变更记录先行）。契约自
+`core/stages/block2d.hpp` / `core/stages/sweep.hpp` 现状提炼，签名以本
+文件抄录为准。march 契约（第 9 章）**仍为占位待冻**（TP-14 / M4）。
+
+L1 stage 契约的通用形态（两 stage 一致，冻结）：
+
+- L1 stage 只 include L0 头（§4.1 规则 2）；L1 stage 之间互不 include，
+  stage 间数据以**纯数据结构**（plain struct，无 L2 依赖）经 L2 接线传递；
+- Status 为**镜像枚举**（`Block2dResult::Status` /
+  `SweepResult::Status`：`kOk / kInvalidArgument /
+  kGeometryUnsupported`）——L1 不得 include L2 头，L2 wrapper
+  （SweepStage）负责把它们映射到 `orchestration::Status`
+  （kGeometryUnsupported→kGenerationFailed；其余非 kOk→kInvalidConfig）；
+- 函数式入口 `block2dLayout` / `sweepBlock` 与 `runBlock2d` / `runSweep`
+  （inline 别名）并存；**永不抛异常**（§4.6.2）。
+
+### 8.1 block2d（core/stages/block2d.hpp，S2.1–S2.3）
+
+```cpp
+namespace revmesh::stages {
+struct Block2dInput {
+  explicit Block2dInput(profile::Profile prof);
+  profile::Profile profile;   // 内边界（回转体表面）
+  double rFar = 20.0;         // 远场半径 [m]（S2.1）
+  double h1 = 1e-4;           // 近壁首层径向厚 [m]（S2.2）
+  std::size_t nRadial = 32;   // 径向区间数 N_j（S7）
+  double hTarget = 0.25;      // 轴向站位间距目标 [m]（S1.1）
+};
+
+struct Block2dResult {
+  enum class Status { kOk = 0, kInvalidArgument, kGeometryUnsupported };
+  std::vector<double> rNodes;      // 径向节点 r_j：r_0 = profile 最大半径，
+                                   // r_{N_j} = rFar（精确）。[m]
+  std::vector<double> zStations;   // 轴向站位：严格递增，端点 = profile
+                                  // z 域端点；拐点 z 强制对齐（S2.3）。[m]
+  std::vector<double> cornerZ;     // 被强制并入的拐点 z（无拐点为空）。[m]
+  double growthRate = 1.0;         // 径向分布解得的增长率（均匀支 = 1）。无量纲
+  bool radialUniform = false;     // h1*N_j >= H 时退化均匀支。
+  Status status = Status::kInvalidArgument;
+};
+
+Block2dResult block2dLayout(const Block2dInput& in);
+inline Block2dResult runBlock2d(const Block2dInput& in);
+}
+```
+
+语义（从现状提炼，冻结）：
+- **kOk 后置条件**：`rNodes.size() == nRadial + 1` 且严格递增、back()
+  == rFar **精确**；`zStations` 严格递增且端点为 profile z 域端点；
+  每个 profile 拐点 z 在 `zStations` 中出现（容差 1e-12·scale，S2.3）。
+- **refine 插值口径**：轴向站位表的 z 映射经 `Profile::refine()`
+  采样折线完成（L0 无 (segment,t) 反查 API——无 RTTI 类型分派的
+  设计选择，§4.6.2）；站位 = 均匀 hTarget 网格 + 强制插入的拐点 z
+  （`kMinStationGap = 1e-9` [m] 容差去重）。拐点 z 取
+  `profile.segment(c).start().z`（corners() 返回后段下标 c）。
+- **kGeometryUnsupported**：profile z 路径非单调（站位表不可定义），
+  或后置校验失败（输出清空）。**kInvalidArgument**：空 profile、
+  rFar ≤ 0 / ≤ rMax、h1 ≤ 0、nRadial < 1、hTarget ≤ 0。
+- 径向分布由 `math::radialDistribution(h1, H, N_j)`（S2.2 闭式牛顿）
+  求解；`radialUniform` 置位时 rNodes 为均匀支。
+
+### 8.2 sweep（core/stages/sweep.hpp，S2.4）
+
+```cpp
+namespace revmesh::stages {
+struct SweepInput {
+  explicit SweepInput(profile::Profile prof);
+  profile::Profile profile;
+  std::vector<double> rNodes;   // 来自 block2d 布局的绝对半径（仅形状用）
+  std::vector<double> zStations;// 严格递增（S2.3 拐点对齐站位表）。[m]
+  double rFar = 20.0;           // [m]
+  int32_t nTheta = 64;         // 周向节点数 = 周期 K 维节点数。无量纲
+  double hSurface = 0.01;      // 表面采样间距（r_s(z) 插值折线）。[m]
+};
+
+struct SweepResult {
+  enum class Status { kOk = 0, kInvalidArgument, kGeometryUnsupported };
+  Status status = Status::kInvalidArgument;
+  block::Block block{1, 1, 1, false, false, true};  // 非 kOk = 1³ 哨兵
+};
+
+SweepResult sweepBlock(const SweepInput& in);
+inline SweepResult runSweep(const SweepInput& in);
+}
+```
+
+节点公式（S2.4，冻结）：
+```
+P(i,j,k) = ( r(i,j)·cos(θ_k), r(i,j)·sin(θ_k), z_i )
+θ_k = 2π·k / nTheta；   r(i,j) = r_s(z_i) + (rFar − r_s(z_i))·s_j
+s_j = (rNodes[j] − rNodes[0]) / (rNodes.back() − rNodes[0])
+```
+- **r_s(z) 插值精度口径**：L0 `Profile` 无 z→r 闭式反查（refine 折线
+  摩擦点），sweep 以 `hSurface` 采样折线 + z 索引**线性插值**求
+  r_s(z)。直线段 profile（F1/F2）**精确**；圆弧 O(hSurface²)——调用方
+  按精度目标选 hSurface（体积正确性 <1e-6 的主导项，TP-8 DoD ③）。
+  采样折线按 z 排序并去重（联合点重样，容差 1e-12·scale）。
+- **chord 体积口径**：周向 θ 线性、单元三线性，故网格体积 = 
+  chordFactor·(π·rFar²·Z − V_polyline)，chordFactor =
+  nTheta·sin(2π/nTheta)/(2π) = 1 − dθ²/6 + O(dθ⁴)——θ 弦亏是
+  **几何离散项**，正确性断言先除以它再对 1e-6（tests/test_sweep.cpp
+  ACCURACY NOTE 为规范推导）。
+- **kOk 后置条件**：block extents = (zStations.size(),
+  rNodes.size(), nTheta) 且 K 周期；cellCount ==
+  (ni−1)·(nj−1)·nTheta（周期维 k 单元数 = nk，含 wrap 单元，与
+  API §5.2 kPeriodic 语义一致）；j = nj−1 节点**精确**落在
+  r = rFar 柱面（s_{nj−1} = 1.0 显式赋值——rNodes.back() 是否
+  等于 rFar 不作前提，归一化仅取形状）；节点填充循环零分配（§4.6.3.5）。
+- **kInvalidArgument**：空 profile、hSurface ≤ 0、rFar ≤ 0、
+  nTheta < 3、rNodes/zStations 不足 2 项或非严格递增（rNodes 还须
+  back() > front()）。
+- s_j 归一化仅用 rNodes **形状**：rNodes[0] 无须等于各站位表面半径——
+  sweep 在每个站位以 r_s(z_i) 重新锚定内边界。
+
+### 8.3 L2 接线模式（SweepStage，core/orchestration/sweep_stage.hpp）
+
+Config 字段到两 stage 输入的映射（冻结）：
+
+| Config 字段 | 去向 |
+|---|---|
+| `geometry.profile.lines/arcs` | Block2dInput.profile 与 SweepInput.profile（各自构造） |
+| `geometry.profile.scale`（0 哨兵） | Profile scale；0 = 取 rOut 派生 |
+| `geometry.rOut` | rFar（两处一致） |
+| `geometry.profile.h1` | Block2dInput.h1 |
+| `geometry.profile.hTarget` | Block2dInput.hTarget |
+| `geometry.profile.hSurface` | SweepInput.hSurface |
+| `resolution.nRadial` | Block2dInput.nRadial |
+| `resolution.nTheta` | SweepInput.nTheta |
+| `resolution.nAxial` | **不用**——轴向节点数由 block2d 站位表决定（hTarget + z 域 + 拐点强制对齐） |
+
+Block2dResult → SweepInput 为**纯字段拷贝**（rNodes/zStations/rFar），
+L2 是 stage 间数据契约的指定落点（§4.1 规则 2）。Status 映射：
+`profile.enabled == false` 时 SweepStage 返回 kStageError（管线组装
+错误，非用户数据错误——显式，无静默降级）；镜像枚举到
+orchestration::Status 的映射见本章开头。成功后 BlockSet 持一块
+K 周期 block，`metrics.nodeCount/cellCount` 为该 block 计数；
+`layout()` 暴露最近一次成功的 block2d 结果（测试/遥测用）。
 
 ## 9. Stage 契约第二部分（march）——**待 M4**（占位）
 
@@ -647,7 +790,18 @@ M4 退出（TP-14）时冻结。届时内容：双曲推进的 StageInput/Output
 
 ---
 
-## 附录：v1.0 变更记录
+## 附录：变更记录
+
+### v1.1（2026-12-01，TP-9 / M2 退出）
+
+| # | 变更 | 来源 |
+|---|---|---|
+| 1 | 第 8 章 stage 契约第一批冻结：block2d（Block2dInput/Block2dResult/Status 语义、refine 插值口径）与 sweep（SweepInput/SweepResult、r_s(z) 线性插值精度口径、chord 体积口径） | DEVELOPMENT §4.3（M2 退出冻第一批）/ §8 M2 |
+| 2 | L2 接线模式说明：SweepStage 的 Config 字段映射表（nAxial 显式不用） | IMPLEMENTATION_PLAN TP-9 DoD ③ |
+| 3 | 冻结声明与 march 占位保留（第 9 章仍待 M4 / TP-14 冻结） | DEVELOPMENT §4.3 |
+| 4 | 文档头版本升 v1.1；冻结范围声明（§0）同步 | — |
+
+### v1.0（2026-12-01，TP-6 / M1 退出）
 
 | # | 变更 | 来源 |
 |---|---|---|
