@@ -1,0 +1,20 @@
+revmesh CLI (TP-4): cylinder O-grid pipeline
+config: rIn=1.000 rOut=20.000 zLen=5.000 nTheta=64 nRadial=32 nAxial=16
+pipeline status = kOk (0)
+stage metrics: elapsed=0.733 ms cells=32768 nodes=35904
+stage metrics: elapsed=36.746 ms cells=32768 nodes=35904
+pipeline wall = 37.479 ms total
+QualityReport (six metrics, SPEC S5):
+  cellCount              = 32768
+  failedCellCount        = 0
+  min-Jacobian           = 0.771084337
+  max-skewness           = 0.031250000
+  min-orthogonality      = 1.000000000
+  totalVolume            = 6257.414238639150 [m^3]
+  firstLayerThicknessMin    = 0.593750000 [m]
+  firstLayerThicknessMedian = 0.593750000 [m]
+  volumeSmoothnessMax    = 1.457831325
+  allPassed              = 1
+  analyticVolume         = 6267.477343911637 [m^3]
+  volumeRelErr           = -1.606e-03 (vs analytic)
+wrote revmesh.msh: nodes=35904 cells=32768 faces=101376 in 80.6 ms

@@ -1,6 +1,7 @@
 build/
 build-*/
-bench/results/
+bench/results/**/*.msh
+bench/results/**/*revmesh.msh
 __pycache__/
 *.pyc
 .codegraph/
