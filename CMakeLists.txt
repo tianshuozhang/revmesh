@@ -30,6 +30,10 @@ target_compile_features(revmesh_kernel PUBLIC cxx_std_20)
 # ---------------------------------------------------------------------------
 add_library(revmesh_stages
   core/stages/placeholder.cpp
+  # TP-7: block2d stage (SPEC S2.1–S2.3: radial distribution + corner
+  # alignment). core/math/radial.hpp is header-only L0 (compile-checked
+  # via the block2d TU and its dedicated test).
+  core/stages/block2d.cpp
 )
 target_link_libraries(revmesh_stages PUBLIC revmesh_kernel)
 
@@ -115,3 +119,17 @@ add_executable(test_io
 )
 target_link_libraries(test_io PRIVATE revmesh_orchestration)
 add_test(NAME revmesh_io_test COMMAND test_io)
+
+# TP-7: radial distribution tests (SPEC S2.2 geometric stretching solver).
+add_executable(test_radial
+  tests/test_radial.cpp
+)
+target_link_libraries(test_radial PRIVATE revmesh_kernel)
+add_test(NAME revmesh_radial_test COMMAND test_radial)
+
+# TP-7: block2d stage tests (SPEC S2.1–S2.3, corner alignment + layouts).
+add_executable(test_block2d
+  tests/test_block2d.cpp
+)
+target_link_libraries(test_block2d PRIVATE revmesh_stages)
+add_test(NAME revmesh_block2d_test COMMAND test_block2d)

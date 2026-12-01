@@ -43,6 +43,14 @@ public:
     }
   }
 
+  // Move-only semantics (segments are uniquely owned; copying a Profile
+  // was never possible — the implicitly-declared copy operations are
+  // deleted by the unique_ptr member). Declaring the moves explicitly
+  // keeps value-return factory functions working (API_CONTRACTS §2
+  // amendment: Profile is move-constructible / move-assignable).
+  Profile(Profile &&) noexcept = default;
+  Profile &operator=(Profile &&) noexcept = default;
+
   /// Whether the chain is valid and non-empty.
   /// \returns true if the profile holds at least one validated segment
   bool empty() const { return segments_.empty(); }

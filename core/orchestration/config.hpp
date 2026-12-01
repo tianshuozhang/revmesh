@@ -3,19 +3,52 @@
 // only entry point; numerical knobs are configured, never hard-coded).
 #pragma once
 
+#include <cstdint>
+#include <vector>
+
 #include "core/orchestration/status.hpp"
+#include "core/profile/segment.hpp"
 
 namespace revmesh {
 namespace orchestration {
 
 /// Geometry sub-schema (F1 cylinder, M1 hand-written O-grid, SPEC S2.1).
+/// M2 (TP-7): optional profile-based inner boundary. Backward compatible —
+/// the default profileEnabled = false with an empty segment list means the
+/// M1 cylinder path (rIn/rOut/zLen) stays exactly as before; all M1 tests
+/// keep passing unchanged.
 struct GeometryConfig {
   /// Inner boundary radius (cylinder surface). [m]
+  /// Still the active inner boundary when profileEnabled = false.
   double rIn = 1.0;
   /// Outer boundary radius (far field). [m]
+  /// Also the default far-field radius for profile mode (rFar).
   double rOut = 20.0;
   /// Axial length, z in [0, zLen]. [m]
   double zLen = 5.0;
+
+  /// Profile sub-schema: explicit inner-boundary segments (M2, SPEC S1.1).
+  /// When profileEnabled = true the far-field is rOut (S2.1) and rIn/zLen
+  /// are ignored by the block2d path (kept for M1 backward compatibility).
+  struct ProfileConfig {
+    /// Whether the profile-based path is active (M2). [dimensionless flag]
+    bool enabled = false;
+    /// Line segments of the inner boundary, chain-ordered (S1.1). [m]
+    std::vector<profile::LineSegment> lines;
+    /// Arc segments of the inner boundary, chain-ordered (S1.1). [m],[rad]
+    std::vector<profile::ArcSegment> arcs;
+    /// Domain characteristic length for tolerance checks (S7: length scale
+    /// = max radius when left at the 0 sentinel). [m]
+    double scale = 0.0; // 0 = derive from rOut at build time
+    /// First-layer (near-wall) thickness h1 (S7 default 1e-4). [m]
+    double h1 = 1e-4;
+    /// Growth rate g (S7 default 1.2) — DOCUMENTATION field: the actual
+    /// growth rate is solved from h1/H/N_j per SPEC S2.2 (closed-form
+    /// Newton); this default records the S7 reference magnitude.
+    /// [dimensionless]
+    double growthRate = 1.2;
+  };
+  ProfileConfig profile;
 };
 
 /// Resolution sub-schema (node counts; cells = product of extents).
@@ -81,6 +114,20 @@ struct Config {
     if (r.nAxial < 2) {
       if (field) { *field = "resolution.nAxial"; }
       return Status::kInvalidConfig;
+    }
+    if (geometry.profile.enabled) {
+      if (geometry.profile.lines.empty() && geometry.profile.arcs.empty()) {
+        if (field) { *field = "geometry.profile (empty segment list)"; }
+        return Status::kInvalidConfig;
+      }
+      if (!(geometry.profile.h1 > 0.0)) {
+        if (field) { *field = "geometry.profile.h1"; }
+        return Status::kInvalidConfig;
+      }
+      if (!(geometry.profile.scale >= 0.0)) {
+        if (field) { *field = "geometry.profile.scale"; }
+        return Status::kInvalidConfig;
+      }
     }
     return Status::kOk;
   }
