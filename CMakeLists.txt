@@ -34,6 +34,8 @@ add_library(revmesh_stages
   # alignment). core/math/radial.hpp is header-only L0 (compile-checked
   # via the block2d TU and its dedicated test).
   core/stages/block2d.cpp
+  # TP-8: sweep stage (SPEC S2.4: arbitrary-profile swept 3D block).
+  core/stages/sweep.cpp
 )
 target_link_libraries(revmesh_stages PUBLIC revmesh_kernel)
 
@@ -45,6 +47,8 @@ add_library(revmesh_orchestration
   # generation stage + quality stage (header-only status/config/pipeline).
   core/orchestration/cylinder_stage.cpp
   core/orchestration/quality_stage.cpp
+  # TP-8: profile path pipeline stage (block2d -> sweep wiring).
+  core/orchestration/sweep_stage.cpp
 )
 target_link_libraries(revmesh_orchestration PUBLIC revmesh_stages)
 
@@ -133,3 +137,10 @@ add_executable(test_block2d
 )
 target_link_libraries(test_block2d PRIVATE revmesh_stages)
 add_test(NAME revmesh_block2d_test COMMAND test_block2d)
+
+# TP-8: sweep stage + L2 SweepStage wiring tests (SPEC S2.4, DoD ①–④).
+add_executable(test_sweep
+  tests/test_sweep.cpp
+)
+target_link_libraries(test_sweep PRIVATE revmesh_orchestration)
+add_test(NAME revmesh_sweep_test COMMAND test_sweep)

@@ -47,6 +47,14 @@ struct GeometryConfig {
     /// Newton); this default records the S7 reference magnitude.
     /// [dimensionless]
     double growthRate = 1.2;
+    /// Axial station spacing target h_target (S1.1 discretization spacing;
+    /// feeds block2d's station table). [m]
+    double hTarget = 0.25;
+    /// Surface sampling spacing for the sweep r_s(z) interpolation polyline
+    /// (TP-8: dominant term of the surface-radius accuracy; tune jointly
+    /// with hTarget — the DoD volume check < 1e-6 needs the surface polyline
+    /// to resolve the geometry well below the station spacing). [m]
+    double hSurface = 0.01;
   };
   ProfileConfig profile;
 };
@@ -122,6 +130,14 @@ struct Config {
       }
       if (!(geometry.profile.h1 > 0.0)) {
         if (field) { *field = "geometry.profile.h1"; }
+        return Status::kInvalidConfig;
+      }
+      if (!(geometry.profile.hTarget > 0.0)) {
+        if (field) { *field = "geometry.profile.hTarget"; }
+        return Status::kInvalidConfig;
+      }
+      if (!(geometry.profile.hSurface > 0.0)) {
+        if (field) { *field = "geometry.profile.hSurface"; }
         return Status::kInvalidConfig;
       }
       if (!(geometry.profile.scale >= 0.0)) {
