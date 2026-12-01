@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
       sw.rNodes = rNodes;
       sw.zStations = zStations;
       sw.rFar = 20.0;
-      sw.nTheta = nTheta;
+      sw.nTheta = static_cast<int32_t>(nTheta);
       sw.hSurface = 0.05;
 
       const auto tSweep0 = std::chrono::steady_clock::now();

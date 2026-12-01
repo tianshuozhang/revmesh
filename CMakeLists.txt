@@ -59,6 +59,8 @@ add_library(revmesh_stages
   # created by FindOpenMP on this toolchain — use the plain variables
   # ${OpenMP_CXX_FLAGS} / ${OpenMP_CXX_LIBRARIES} instead.
   core/stages/smooth_omp.cpp
+  # TP-14: Hyperbolic march stage (SPEC S4.1–S4.3, Steger–Chaussee 2D).
+  core/stages/march.cpp
 )
 target_compile_options(revmesh_stages PRIVATE ${OpenMP_CXX_FLAGS})
 target_link_libraries(revmesh_stages
@@ -250,3 +252,10 @@ target_link_libraries(scaling_smooth
   PRIVATE revmesh_stages
   PRIVATE ${OpenMP_CXX_LIBRARIES}
 )
+
+# TP-14: Hyperbolic march stage tests (SPEC S4.1–S4.3).
+add_executable(test_march
+  tests/test_march.cpp
+)
+target_link_libraries(test_march PRIVATE revmesh_kernel revmesh_stages)
+add_test(NAME revmesh_march_test COMMAND test_march)
