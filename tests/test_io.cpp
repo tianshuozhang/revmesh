@@ -476,9 +476,20 @@ int testMshWrapFaceLinksLastToFirstColumn() {
     long long n[4] = {0, 0, 0, 0};
     long long cL = 0;
     long long cR = 0;
+    // %llx expects unsigned long long* — parse through unsigned
+    // temporaries then cast (hex node/cell ids are positive and small;
+    // the release -Wformat/-Werror build requires matching types).
+    unsigned long long un[4] = {0, 0, 0, 0};
+    unsigned long long ucL = 0;
+    unsigned long long ucR = 0;
     if (std::sscanf(text.c_str() + pos + 1,
-                    "4 %llx %llx %llx %llx %llx %llx", &n[0], &n[1], &n[2],
-                    &n[3], &cL, &cR) == 6) {
+                    "4 %llx %llx %llx %llx %llx %llx", &un[0], &un[1],
+                    &un[2], &un[3], &ucL, &ucR) == 6) {
+      for (int q = 0; q < 4; ++q) {
+        n[q] = static_cast<long long>(un[q]);
+      }
+      cL = static_cast<long long>(ucL);
+      cR = static_cast<long long>(ucR);
       if (cL == 28 && cR == 1) {
         // verify the 4 nodes lie on the k=0 plane: node ids of k=0
         // plane for i in[0..3],j in[0..3]: 1 + i + 4*j (1-based)

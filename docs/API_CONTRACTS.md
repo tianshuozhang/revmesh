@@ -1,0 +1,654 @@
+# RevMesh API 契约（API_CONTRACTS）
+
+> 版本：v1.0（**L0 契约冻结**，M1 / TP-6）
+> 日期：2026-12-01
+> 依据：DEVELOPMENT.md v0.6 §4.3（冻结时序：M1 只冻 L0）、
+> SPEC_ALGORITHMS.md S1/S5/S6、现有 L0 代码（TP-1..TP-5 交付物）
+> 效力：本文档 L0 部分一经冻结即为 L0 公开接口的**唯一契约**；
+> 此后任何 L0 接口变更必须走 RFC（文档修订：版本号+变更记录先行，
+> DEVELOPMENT.md §4.3）。签名以本文件抄录为准，与头文件不一致时
+> 以先修订本文件、再改代码的顺序闭环。
+
+---
+
+## 0. 冻结范围声明
+
+**本次冻结（v1.0）：L0 全部六个模块**——math / profile / block /
+topology / quality / io（数据结构与棱/角/面编号约定）。
+
+**不冻结（占位，待 M2/M4 退出时分别冻结）**：
+- 第 8 章 stage 契约第一部分（block2d / sweep）：**待 M2**；
+- 第 9 章 stage 契约第二部分（march）：**待 M4**。
+
+依据 DEVELOPMENT.md §4.3：M1 不冻 stage 契约，此时各 stage 尚无
+真实实现，冻结将是制度化猜测；M2/M4 退出时契约有实现校准后再冻。
+
+---
+
+## 1. L0 math（core/math/）
+
+### 1.1 nearly_equal.hpp — 浮点比较（§4.6.3.1 三级容差）
+
+```cpp
+namespace revmesh::math {
+constexpr double kAbsTolPerScale = 1e-12;  // [dimensionless per unit scale]
+constexpr double kRelTol         = 1e-9;    // [dimensionless]
+
+constexpr bool nearlyEqual(double a, double b, double tol);
+// |a-b| <= tol (绝对档) OR |a-b| <= kRelTol*max(|a|,|b|) (相对档)。
+
+constexpr bool nearlyEqualScaled(double a, double b, double scale);
+// |a-b| <= kAbsTolPerScale*scale OR |a-b| <= kRelTol*max(|a|,|b|)。
+// scale = 域特征长度 [m]，默认由调用方显式传入。
+}
+```
+语义：静态两级容差（abs/rel）；第三级 converge_tol 来自运行时
+Config，**不在 L0 定义**（L0 不得依赖 Config）。替代一切手写
+`fabs(a-b) < eps` 与裸 `==`。
+
+### 1.2 kahan.hpp — 补偿求和（§4.6.3.2）
+
+```cpp
+namespace revmesh::math {
+template <floating_point_scalar FloatT> class KahanSum {
+  constexpr KahanSum& add(FloatT x);   // O(1)，无分配
+  constexpr FloatT value() const;       // 固定项序下确定性
+  constexpr void reset();
+};
+}
+```
+语义：Kahan 补偿求和累加器，串行确定性归约路径（金测金标准，
+§4.6.3.7）。
+
+### 1.3 quadrature.hpp — Gauss-Legendre 16 点积分（S1.3）
+
+```cpp
+namespace revmesh::math {
+constexpr std::size_t kGaussLegendrePoints = 16;
+inline constexpr std::array<double, 16> kGaussLegendreNodes;   // [-1,1]
+inline constexpr std::array<double, 16> kGaussLegendreWeights;
+template <typename Func>
+double gaussLegendreIntegral(Func f, double a, double b);
+// 对光滑被积函数相对精度 1e-12；a>b 时带符号换元。
+}
+```
+语义：节点/权重表 constexpr 生成（Newton 迭代 Legendre 根），
+无转录风险；作为正确性标尺的解析体积积分核心。
+
+---
+
+## 2. L0 profile（core/profile/）
+
+### 2.1 segment.hpp — 段表示（S1.1）
+
+```cpp
+namespace revmesh::profile {
+struct PointRZ { double r = 0.0; double z = 0.0; };   // [m][m]，r-z 半平面
+
+class ProfileSegment {   // Line | Arc 多态（§4.3：段类型 M1 直写多态）
+public:
+  virtual ~ProfileSegment() = default;
+  virtual PointRZ eval(double t) const = 0;       // t∈[0,1] 段内参数
+  virtual PointRZ start() const = 0;               // == eval(0)
+  virtual PointRZ end() const = 0;                 // == eval(1)
+  virtual double arc_length() const = 0;           // [m] 闭式
+  virtual PointRZ tangent(double t) const = 0;     // 单位切向 (dr,dz)
+};
+
+class LineSegment final : public ProfileSegment {
+public:
+  LineSegment(PointRZ p0, PointRZ p1);
+};
+class ArcSegment final : public ProfileSegment {
+public:
+  ArcSegment(PointRZ center, double radius, double a0, double a1);
+  // r = c_r + R cos(a), z = c_z + R sin(a)；a∈[rad]；|a1-a0| ∈ (0, 2π)
+  double radius() const; PointRZ center() const;
+  double a0() const; double a1() const; double sweep() const; // [rad]
+};
+
+// 自由函数分发（S1.1 记法）：
+PointRZ eval(const ProfileSegment& seg, double t);
+double arc_length(const ProfileSegment& seg);
+PointRZ tangent(const ProfileSegment& seg, double t);
+}
+```
+
+### 2.2 profile.hpp — 段链、离散化、拐点检测（S1.1）
+
+```cpp
+namespace revmesh::profile {
+constexpr double kCornerThresholdRad = 15°（π/12，[rad]，S7 角点判据）；
+
+class Profile {
+public:
+  explicit Profile(std::vector<LineSegment> lines,
+                   std::vector<ArcSegment> arcs, double scale = 1.0);
+  // 校验：非空、链上 r>0（t=0,.25,.5,.75,1 采样）、端点串联
+  // （nearlyEqualScaled）；失败清空（empty() 可观测——Status 管道在 L2）。
+  bool empty() const;               // 真谓词
+  std::size_t size() const;
+  const ProfileSegment& segment(std::size_t i) const;
+  std::vector<PointRZ> refine(double h_target) const;
+  // n_s = ceil(len/h_target)；输出精确预分配（循环内无增长）。
+  std::vector<std::size_t> corners() const;
+  // 拐点：相邻段连接处切向夹角 > kCornerThresholdRad → 后段下标；
+  // acos 入参 clamp [-1,1]。
+  double scale() const;             // [m] 域特征长度
+};
+}
+```
+
+### 2.3 volume.hpp — 解析体积（S1.3，正确性标尺 B4）
+
+```cpp
+namespace revmesh::profile {
+constexpr double kPi = 3.14159265358979323846;
+
+inline double line_segment_volume(const LineSegment& seg);
+// 闭式圆台：V = π·|Δz|/3·(r0² + r0·r1 + r1²)。
+inline double arc_segment_volume(const ArcSegment& seg);
+// GL16 参数式：V = π·∫₀¹ r²(t)·(dz/dt)dt（非单调 z 精确）。
+inline double profile_volume(const Profile& profile);
+// Kahan 累加（§4.6.3.2），确定性项序。
+}
+```
+
+---
+
+## 3. L0 block（core/block/）
+
+### 3.1 index.hpp — (I,J,K) 索引与周期取模（§3.2）
+
+```cpp
+namespace revmesh::block {
+struct Ijk {          // 索引类型固定 int32_t（§4.6.3.4）
+  int32_t i = 0; int32_t j = 0; int32_t k = 0;   // 无量纲
+  constexpr Ijk() = default;
+  constexpr Ijk(int32_t, int32_t, int32_t) noexcept;
+  friend constexpr bool operator==(const Ijk&, const Ijk&) noexcept;
+  friend constexpr bool operator!=(const Ijk&, const Ijk&) noexcept;
+};
+struct NodePoint { double x = 0.0; double y = 0.0; double z = 0.0; }; // [m]
+struct IjkHash { std::size_t operator()(const Ijk&) const noexcept; };
+
+class IndexGrid {
+public:
+  constexpr IndexGrid(int32_t ni, int32_t nj, int32_t nk,
+                      bool perI, bool perJ, bool perK) noexcept;
+  constexpr int32_t extent(int dim) const noexcept;      // 0=I 1=J 2=K
+  constexpr bool periodic(int dim) const noexcept;
+  static constexpr int32_t wrap(int32_t idx, int32_t n, bool isPeriodic) noexcept;
+  // 周期维：((idx % n)+n)%n；非周期维：clamp [0, n-1]。
+  constexpr Ijk wrapIndex(int32_t i, int32_t j, int32_t k) const noexcept;
+  constexpr int64_t flat(int32_t i, int32_t j, int32_t k) const noexcept;
+  // **Block 存储契约（冻结）**：wrap 后
+  //   flat = i*nj*nk + j*nk + k   （i 最外，k 最快）
+  //   返回 int64_t（10⁸ 节点网格可超 int32，§1.1）。
+  constexpr int64_t nodeCount() const noexcept;   // ni*nj*nk
+  constexpr int32_t cellExtent(int dim) const noexcept;
+  // 周期维 = n（闭合无重复节点），非周期维 = n-1。
+  constexpr int64_t cellCount() const noexcept;
+};
+}
+```
+
+### 3.2 block.hpp — 结构化六面体块（SoA，§3.2/§4.6.3.3）
+
+```cpp
+namespace revmesh::block {
+class Block {   // 非多态：数据结构，非管线 stage
+public:
+  Block(int32_t ni, int32_t nj, int32_t nk,
+        bool perI, bool perJ, bool perK);
+  // 构造时一次性分配 nodeCount() 大小的 x_/y_/z_（§4.6.3.5 循环内禁分配）。
+  constexpr const IndexGrid& grid() const noexcept;
+  constexpr int64_t nodeCount() const noexcept;
+  constexpr int64_t cellCount() const noexcept;
+  void setNode(int32_t i, int32_t j, int32_t k,
+               double px, double py, double pz) noexcept;   // [m][m][m]
+  NodePoint node(int32_t i, int32_t j, int32_t k) const noexcept;
+  // flat id 经 grid().flat()（含周期 wrap）。
+  const std::vector<double>& coordsX() const noexcept;  // [m] SoA
+  const std::vector<double>& coordsY() const noexcept;
+  const std::vector<double>& coordsZ() const noexcept;
+  // 存储顺序：idx(i,j,k) = i*nj*nk + j*nk + k（k 最快）。
+};
+}
+```
+
+**Block flat 与 quality/io flat 的关系（冻结声明）**：
+Block 内部存储 k 最快（i 最外）；quality（S5 存储）与 io
+（MeshView）契约均为 i 最快（k 最外）。两套布局**均为冻结约定**，
+L2 适配层（quality_stage 的 BlockAdapter、orchestration 的
+MeshViewData）负责一次性 O(n) 置换，**不得**为统一布局修改任何
+一方的冻结约定。
+
+---
+
+## 4. L0 topology（core/topology/）
+
+### 4.1 状态码枚举（冻结）
+
+```cpp
+namespace revmesh::topology {
+enum class Status {
+  kOk = 0,
+  kInvalidArgument,   // 畸形输入（坏 id/extents）
+  kInterfaceNotFound,
+  kBlockNotFound,
+  kNonConformal,      // 界面节点数不匹配
+  kNotAligned,        // 界面索引映射非一一对应
+};
+}
+```
+
+### 4.2 topology.hpp — 块间界面表（§9 界面共形）
+
+```cpp
+namespace revmesh::topology {
+enum class Face : std::uint8_t {
+  kIMin=0, kIMax, kJMin, kJMax, kKMin, kKMax,
+};
+struct FaceExtent { int32_t a; int32_t b; };  // 面的两个切向节点数
+FaceExtent faceExtent(const block::IndexGrid&, Face) noexcept;
+
+int64_t faceFlat(const block::IndexGrid&, Face, int32_t a, int32_t b) noexcept;
+// 面 (face, a, b) 上的 flat 节点 id（a/b 为切向索引）。
+
+struct InterfaceFace {
+  int32_t blockA = -1; int32_t blockB = -1;   // 拥有方/邻居方块 id
+  Face faceA = Face::kIMin; Face faceB = Face::kIMin;
+  std::vector<int64_t> flatA;  // A 侧 flat 节点 id，(a,b) 行主序
+  std::vector<int64_t> flatB;  // B 侧，与 flatA 逐元素对齐
+  bool complete() const noexcept;       // 真谓词
+  std::size_t pairCount() const noexcept;
+};
+
+class Topology {
+public:
+  void registerBlock(int32_t blockId);
+  void addInterface(const InterfaceFace&);
+  std::size_t interfaceCount() const noexcept;
+  const std::vector<InterfaceFace>& interfaces() const noexcept;
+  bool hasBlock(int32_t blockId) const noexcept;   // 真谓词
+  Status validate(const std::vector<block::IndexGrid>& grids) const;
+  // M1 同尺寸共形校验：块存在、切向节点数相等、flatA/flatB 等长。
+};
+}
+```
+
+### 4.3 periodic.hpp — 显式周期声明
+
+```cpp
+namespace revmesh::topology {
+struct PeriodicPair {
+  int32_t block = -1; Face face = Face::kKMin;
+  int32_t dualBlock = -1; Face dualFace = Face::kKMax;
+  // 自闭合周向周期：dualBlock == block；周期闭合不需要 InterfaceFace
+  // （§3.2 无重复节点合并问题）。
+  bool complete() const noexcept;    // 真谓词
+  bool selfClosed() const noexcept;  // 真谓词
+};
+
+class PeriodicTopology {
+public:
+  void addPeriodicPair(const PeriodicPair&);
+  std::size_t size() const noexcept;
+  const std::vector<PeriodicPair>& pairs() const noexcept;
+  Status validate(const std::vector<block::IndexGrid>& grids) const;
+  // 自闭合对必须耦合 kMin↔kMax 且该块 K 维周期。
+};
+}
+```
+
+### 4.4 blockset.hpp — 管线通货（§4.2）
+
+```cpp
+namespace revmesh::topology {
+class BlockSet {
+public:
+  int32_t addBlock(block::Block&& b);   // 返回分配 id（== index）
+  std::size_t blockCount() const noexcept;
+  Topology& topology() noexcept;
+  const Topology& topology() const noexcept;
+  const block::Block& block(int32_t id) const noexcept;
+  block::Block& block(int32_t id) noexcept;
+  int64_t nodeGlobalId(int32_t blockId, int64_t localNode) const noexcept;
+  int64_t cellGlobalId(int32_t blockId, int64_t localCell) const noexcept;
+  // M1 方案：块序前缀和（每块独占区间）。共享边界节点当前按两侧
+  // 各计一次（TODO(M2)：界面节点 dedup 表）。
+  int64_t totalNodeCount() const noexcept;
+  int64_t totalCellCount() const noexcept;
+  std::vector<block::IndexGrid> grids() const;
+  Status validate() const;
+};
+}
+```
+
+---
+
+## 5. L0 quality（core/quality/）
+
+### 5.1 edge_numbering.hpp — 棱/角/面编号约定（**规范正文，冻结**）
+
+**⚠ 跨引用注意（两种角点序并存，勿混淆）**：本表（bit 序）是
+**度量/内部计算的约定序**；而 **.msh/.vtu 输出的 writer 角点序是
+VTK/Fluent 序**——两者恰在角点 2/3 与 6/7 互换（VTK 序：
+2=(1,1,0)、3=(0,1,0)、6=(1,1,1)、7=(0,1,1)，见 msh_writer 实现）。
+读回 RevMesh 输出做外部质量评估时须做 VTK→bit 置换
+（bench/quality_eval.py 的 VTK_TO_BIT 映射即为此）。本差异是
+writer 输出序 vs 度量约定序的固有并存，**不是 bug**；后续任何
+新 writer 必须在实现处声明所用序并写入本条。
+
+**角点局部坐标（唯一真理源）**：角点 n ∈ [0,7]：
+```
+xi = n & 1；eta = (n >> 1) & 1；zeta = (n >> 2) & 1
+```
+即 bit0 = 局部 xi（i 向）、bit1 = 局部 eta（j 向）、bit2 = 局部
+zeta（k 向）。参考立方体 [0,1]³：
+
+| 角点 n | (xi, eta, zeta) |
+|---|---|
+| 0 | (0,0,0) |
+| 1 | (1,0,0) |
+| 2 | (0,1,0) |
+| 3 | (1,1,0) |
+| 4 | (0,0,1) |
+| 5 | (1,0,1) |
+| 6 | (0,1,1) |
+| 7 | (1,1,1) |
+
+**棱表 kEdges[l] = {端点 A, 端点 B}**（l = 0..11；先 i 向 4 条、
+再 j 向 4 条、再 k 向 4 条；棱无向——skewness 用；Jacobian 棱向
+量方向由 kCornerI/J/K 表决定）：
+
+| 组 | 棱号 l | 端点对 |
+|---|---|---|
+| i 向（局部 xi 变化） | 0 | {0,1} |
+| | 1 | {2,3} |
+| | 2 | {4,5} |
+| | 3 | {6,7} |
+| j 向（局部 eta 变化） | 4 | {0,2} |
+| | 5 | {1,3} |
+| | 6 | {4,6} |
+| | 7 | {5,7} |
+| k 向（局部 zeta 变化） | 8 | {0,4} |
+| | 9 | {1,5} |
+| | 10 | {2,6} |
+| | 11 | {3,7} |
+
+**角点翻转表**（Jacobian 三棱出自角 c，指向 +局部轴方向）：
+
+| 表 | 语义 | 值 |
+|---|---|---|
+| kCornerI[8] | 翻转 xi 到达的角 | {1,0,3,2,5,4,7,6} |
+| kCornerJ[8] | 翻转 eta 到达的角 | {2,3,0,1,6,7,4,5} |
+| kCornerK[8] | 翻转 zeta 到达的角 | {4,5,6,7,0,1,2,3} |
+
+**面表 kFaces[f][4]**（f = 0..5；顺序 {i=0, i=1, j=0, j=1, k=0,
+k=1}；节点四元组按右手定则给出参考立方体上的外法向；散度定理
+体积中每个面四边形三角化 (n0,n1,n2)+(n0,n2,n3)，该编号使三角化
+外向一致——单位立方体验证 V=1）：
+
+| 面 f | 语义 | 节点四元组 |
+|---|---|---|
+| 0 | i=0 面（外向 -i） | {0,4,6,2} |
+| 1 | i=1 面（外向 +i） | {1,3,7,5} |
+| 2 | j=0 面（外向 -j） | {0,1,5,4} |
+| 3 | j=1 面（外向 +j） | {2,6,7,3} |
+| 4 | k=0 面（外向 -k） | {0,2,3,1} |
+| 5 | k=1 面（外向 +k） | {4,5,7,6} |
+
+常量：`kCornerCount=8; kEdgeCount=12; kFaceCount=6`（int32_t，
+无量纲）。
+
+### 5.2 quality 存储契约（冻结）
+
+批式入口（reduce.hpp）的 SoA 节点网格存储：
+```
+节点 (i,j,k)（ni × nj × nk）→ flat = i + ni*(j + nj*k)   （i 最快）
+```
+与 Block 契约（i 最外 / k 最快）互为转置；适配层负责置换
+（见 §3.2 关系声明）。
+
+**kPeriodic 语义（冻结）**：k 维周期时 k=0 与 k=nk-1 节点平面
+物理重合；k 向**单元数为 nk**（含 wrap 单元，cell k=nk-1 跨节点
+nk-1 → 0）；k 向角点取模 nk。非周期时 k 向单元数 = nk-1。
+
+### 5.3 metrics.hpp — 单元级六项度量（S5）
+
+```cpp
+namespace revmesh::quality {
+inline constexpr double kHalfPi = 1.57079632679489661923;  // [rad]
+inline constexpr double kMinMeanJacobian = 1e-300;  // 无量纲退化保护
+inline constexpr double kMinSqNorm = 1e-300;         // [L²]
+inline constexpr double kMinVolume = 0.0;            // [L³]
+inline constexpr double kDegenerateRatio = 1e300;    // 无量纲哨兵
+
+double jacobianMin(const double x[8], const double y[8], const double z[8]);
+// min_l |J_l|/mean_l(|J_l|)；J_l = det[a_i,a_j,a_k]（角点 l 的三条
+// +局部向棱，edge_numbering 约定）。退化（mean ≤ 保护限）报 0。
+double skewnessMax(const double x[8], const double y[8], const double z[8]);
+// 24 个角点内角 θ 的 max |θ-π/2|/(π/2) ∈ [0,1]（Fluent 等价）；
+// 零长棱报 1（最差，不静默）。
+double cellVolume(const double x[8], const double y[8], const double z[8]);
+// 2×2×2 Gauss（8 点）对三线性 det(J) 精确闭式；带符号，负 = 反转单元。
+void cellCenter(const double x[8], const double y[8], const double z[8],
+                double out[3]);
+void faceNormal(const double x[8], const double y[8], const double z[8],
+                int32_t faceIndex, double out[3]);
+// 面索引 [0,5] 按 kFaces 顺序；翘曲四边形面积加权法向；零面积报零向量。
+double faceOrthogonality(const double x[8], const double y[8],
+                         const double z[8], int32_t faceIndex,
+                         const double neighborCenter[3]);
+// 面外法向与连线的 cos ∈ [-1,1]；中心重合/退化面报 0。
+struct FirstLayerStats { double min; double median; };   // [L]
+FirstLayerStats firstLayerThickness(const double* x0, const double* y0,
+    const double* z0, const double* x1, const double* y1, const double* z1,
+    int32_t nodeCount);
+// 两节点列 j / j+1 的逐对距离统计（min/median）。
+double volumeSmoothness(double volumeA, double volumeB);
+// max(A/B, B/A) ≥ 1；非正体积报哨兵 kDegenerateRatio。
+}
+```
+所有入口：8 节点坐标按 §5.1 角点顺序；acos 入参 clamp [-1,1]；
+除法分母护栏；无浮点裸 ==/!=。
+
+### 5.4 report.hpp — 报告数据结构（§4.4 无静默降级载体）
+
+```cpp
+namespace revmesh::quality {
+enum class CellFlag : uint32_t {
+  kNone = 0, kInvertedVolume = 1<<0, kBadJacobian = 1<<1,
+  kBadSkewness = 1<<2, kBadOrthogonality = 1<<3,
+};
+struct QualityReport {
+  int32_t cellCount = 0;           // 总单元数
+  int32_t failedCellCount = 0;     // 触发阈值旗标单元数
+  double jacobianMin = 0.0;        // min 归一化角点 Jacobian
+  double skewnessMax = 0.0;        // ∈ [0,1]
+  double orthogonalityMin = 0.0;   // ∈ [-1,1]
+  double totalVolume = 0.0;        // [L³] Kahan
+  double firstLayerThicknessMin = 0.0;     // [L]
+  double firstLayerThicknessMedian = 0.0;  // [L]
+  double volumeSmoothnessMax = 1.0;
+  double thresholdJacobian = 0.1;        // Knupp 条件数准则
+  double thresholdSkewness = 0.5;         // Fluent 可接受限
+  double thresholdOrthogonality = 0.15;   // Fluent 硬限 0.05 的 3×
+  bool allPassed() const;   // 真谓词：failedCellCount==0 && cellCount>0
+};
+}
+```
+
+### 5.5 reduce.hpp — 确定性串行归约 + 批式入口
+
+```cpp
+namespace revmesh::quality {
+QualityReport qualityReport(const double* x, const double* y, const double* z,
+                             int32_t nx, int32_t ny, int32_t nz,
+                             const int32_t* neighborLink,
+                             bool kPeriodic = false);
+// 存储：§5.2 契约（i 最快）；neighborLink：可选 cellCount 项的
+// i+ 面邻居 flat 单元索引（-1 = 无；null = 只用网格内邻接）。
+// firstLayer = j=0→j=1 列对；volumeSmoothness = 全部面邻接对
+// （i/j/k 网格内 + 可选外部链）。
+// 归约：单元索引序 + Kahan——串行金参考（§4.6.3.7）；OpenMP 版
+// （M3+）必须复现这些串行金值。
+
+template <typename BlockLikeT>
+concept BlockLike = requires(const BlockLikeT b) {
+  { b.nodeCount() } -> std::same_as<int32_t>;
+  { b.x() } -> std::convertible_to<const double*>;
+  { b.y() } -> std::convertible_to<const double*>;
+  { b.z() } -> std::convertible_to<const double*>;
+  { b.nx() } -> std::same_as<int32_t>;
+  { b.ny() } -> std::same_as<int32_t>;
+  { b.nz() } -> std::same_as<int32_t>;
+  // 可选 kPeriodic() -> bool（存在则启用周期语义）
+};
+
+template <BlockLike BlockLikeT>
+QualityReport qualityReport(const BlockLikeT& block,
+                            const int32_t* neighborLink = nullptr);
+}
+```
+
+---
+
+## 6. L0 io（core/io/）
+
+### 6.1 writer.hpp — Writer 接口 + registry + MeshView 契约（**冻结**）
+
+**MeshView 数据契约（冻结）**：
+```cpp
+namespace revmesh::io {
+struct MeshView {
+  const double* x = nullptr;  // [m] SoA 节点 X，nodeCount 项
+  const double* y = nullptr;
+  const double* z = nullptr;
+  int32_t ni = 0;             // i（轴向）节点数
+  int32_t nj = 0;             // j（径向）节点数
+  int32_t nk = 0;             // k（周向）节点数
+  bool kPeriodic = false;     // k=nk-1 平面 wrap 到 k=0
+
+  constexpr int64_t nodeCount() const noexcept;   // ni*nj*nk
+  constexpr int32_t cellExtentK() const noexcept; // 周期=nk，否则 nk-1
+  constexpr int64_t cellCount() const noexcept;   // (ni-1)(nj-1)·cellExtentK
+  constexpr bool valid() const noexcept;          // 指针非空且 extents 合法
+};
+}
+```
+**存储布局（冻结）**：节点 (i,j,k) → flat = i + ni·j + (ni·nj)·k
+（i 最快；k 为周向维）。**单元角点 c（0..7）**：xi = c&1，
+eta = (c>>1)&1，zeta = (c>>2)&1（VTK/Fluent 六面体面扫掠序）→
+节点 (i+xi, j+eta, k+zeta)，kPeriodic 时 k+1 平面按 nk 取模
+（wrap 单元跨节点 nk-1 → 0；k 向单元数周期时 = nk）。
+
+**ZoneType / ZoneConfig / WriterStats（冻结）**：
+```cpp
+enum class ZoneType : std::uint8_t {
+  kInterior = 0, kInlet, kOutlet, kWall, kFarField,
+};
+struct ZoneConfig {
+  ZoneType iMinFace = ZoneType::kWall;
+  ZoneType iMaxFace = ZoneType::kFarField;
+  ZoneType jMinFace = ZoneType::kWall;
+  ZoneType jMaxFace = ZoneType::kFarField;
+  ZoneType kMinFace = ZoneType::kWall;   // 仅开放网格
+  ZoneType kMaxFace = ZoneType::kWall;   // 仅开放网格
+};
+struct WriterStats {
+  int64_t nodeCount = 0; int64_t cellCount = 0;
+  int64_t faceCount = 0;      // 仅 msh
+  int64_t boundaryFaceCount = 0;
+};
+// 逻辑六面中哪个面是什么边界类型由调用方 ZoneConfig 指派（S6.1）；
+// kPeriodic 时 k 面不是边界（wrap 为 interior），kMin/kMax 被忽略。
+```
+
+**io::Status（冻结）**：
+```cpp
+enum class Status {
+  kOk = 0, kCannotOpen, kWriteFailed, kInvalidMeshView,
+};
+inline const char* statusName(Status) noexcept;
+```
+
+**Writer 接口与 registry（冻结）**：
+```cpp
+class Writer {
+public:
+  virtual ~Writer() = default;
+  virtual Status write(const char* path, const MeshView& mesh,
+                       const ZoneConfig& zones, WriterStats* stats) = 0;
+  virtual const char* name() const noexcept = 0;
+};
+// 纯函数式 writer（§4.1 规则 4）；普通虚接口（§4.2 无 CRTP）。
+
+bool registerMshWriterImpl();   // 每 TU 内建注册钩子（静态库链接拉入）
+bool registerVtuWriterImpl();
+
+class WriterRegistry {
+public:
+  using Factory = std::function<std::unique_ptr<Writer>()>;
+  static void registerWriter(const char* format, Factory factory);
+  static std::unique_ptr<Writer> createWriter(const char* format);
+  static bool hasWriter(const char* format);
+};
+// registry 名称："msh"、"vtu"（M1 两实现即 registry，§4.3）。
+```
+
+### 6.2 具体 writer（冻结）
+
+```cpp
+class MshWriter final : public Writer { /* registry 名 "msh" */
+  Status write(const char* path, const MeshView&,
+               const ZoneConfig&, WriterStats*) override;
+  const char* name() const noexcept override;
+};
+class VtuWriter final : public Writer { /* registry 名 "vtu" */
+  Status write(const char* path, const MeshView&,
+               const ZoneConfig&, WriterStats*) override;
+  const char* name() const noexcept override;
+};
+```
+- **MshWriter**（S6.1）：Fluent ASCII；节点 1-based；面行
+  `4 n1 n2 n3 n4 cL cR`（边界面 cR=0）；hex zone 元素类型 4；
+  周期 wrap 面为 interior（不发伪边界 zone）；浮点 %.17g 往返精度；
+  流式分块 fwrite。
+- **VtuWriter**（S6.2）：VTK XML UnstructuredGrid、ASCII inline、
+  HEXAHEDRON 单元；M1 不输出边界 zone 标记（CellData 随 M2 到）。
+
+---
+
+## 7. 状态码枚举总表（含 L2 orchestration::Status）
+
+| 枚举 | 层 | 值 |
+|---|---|---|
+| `topology::Status` | L0 | kOk, kInvalidArgument, kInterfaceNotFound, kBlockNotFound, kNonConformal, kNotAligned |
+| `io::Status` | L0 | kOk, kCannotOpen, kWriteFailed, kInvalidMeshView |
+| `orchestration::Status` | L2 | kOk, kInvalidConfig, kGenerationFailed, kQualityNotChecked, kQualityFailed, kStageError |
+
+（L2 orchestration::Status 本表抄录仅为对照便利；L2 契约不在本次
+冻结范围，M2 起 L2 API 冻结时另行正式化。）
+
+---
+
+## 8. Stage 契约第一部分（block2d / sweep）——**待 M2**（占位）
+
+M2 退出（TP-9）时冻结。届时内容：StageInput/StageOutput 对
+block2d/sweep 的语义细化（拐点对齐、周期闭合、界面共形表约定）。
+
+## 9. Stage 契约第二部分（march）——**待 M4**（占位）
+
+M4 退出（TP-14）时冻结。届时内容：双曲推进的 StageInput/Output
+语义、MARCH_FALLBACK 触发与管线 DAG 分支约定。
+
+---
+
+## 附录：v1.0 变更记录
+
+| # | 变更 | 来源 |
+|---|---|---|
+| 1 | 首版：L0 六模块契约冻结（math/profile/block/topology/quality/io），棱/角/面编号约定抄录为规范正文，quality/io 存储契约与两布局关系声明，stage 契约 M2/M4 占位 | TP-6 / DEVELOPMENT §4.3 |
