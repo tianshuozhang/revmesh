@@ -150,7 +150,6 @@ int test_march_smoothing() {
   // more than 2× the average axial spacing of the surface.
   const auto& mblk = res.block;
   const int32_t ni = mblk.grid().extent(0);
-  const int32_t nk = mblk.grid().extent(2);
   double maxJump = 0.0;
   double avgSpacing = 0.0;
   for (int32_t i = 1; i < ni; ++i) {

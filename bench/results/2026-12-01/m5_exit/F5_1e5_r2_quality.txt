@@ -1,0 +1,29 @@
+Warning: Zone specification not supported yet (fluid, fluid). Skipping.
+Warning: Zone specification not supported yet (velocity-inlet, inlet). Skipping.
+Warning: Zone specification not supported yet (pressure-outlet, outlet). 
+Skipping.
+Warning: Zone specification not supported yet (wall, wall). Skipping.
+Warning: Zone specification not supported yet (pressure-far-field, farfield). 
+Skipping.
+Warning: Zone specification not supported yet (interior, interior). Skipping.
+{
+  "mesh": "bench/results/2026-12-01/m5_exit/meshes/F5_1e5_r2.msh",
+  "cellCount": 40960,
+  "totalCellCountAllTypes": 167168,
+  "quadFaceRecords": 126208,
+  "hexaFraction": 0.2450229709035222,
+  "hexaFractionVolumeCells": 1.0,
+  "invertedCellCount": 0,
+  "jacobianMin": 0.8354921073817144,
+  "skewnessMax": 0.03125000000027526,
+  "orthogonalityMin": 0.9999999999999996,
+  "totalVolume": 6007.117669093583,
+  "firstLayerThicknessMin": 9.999999999998474e-05,
+  "firstLayerThicknessMedian": 0.00010000000000001,
+  "volumeSmoothnessMax": 1.9770418974753379,
+  "declaredSimplifications": [
+    "first-layer: innermost-radius-band node-column distances (geometric grouping, not block j-indices)",
+    "volume smoothness / orthogonality: .msh face graph (shared-quad adjacency), not block neighbor tables",
+    "volume: divergence-theorem closed form (S5 option B)"
+  ]
+}

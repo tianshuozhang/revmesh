@@ -1,0 +1,20 @@
+revmesh CLI (TP-4/TP-8): O-grid pipeline (profile block2d->sweep path)
+config: profile lines=1 arcs=0 rOut=20.000 h1=0.00010 hTarget=0.250 hSurface=0.0500 nTheta=64 nRadial=32
+pipeline status = kOk (0)
+stage metrics: elapsed=0.516 ms cells=40960 nodes=44352
+stage metrics: elapsed=46.693 ms cells=40960 nodes=44352
+pipeline wall = 47.210 ms total
+QualityReport (six metrics, SPEC S5):
+  cellCount              = 40960
+  failedCellCount        = 0
+  min-Jacobian           = 0.835492107
+  max-skewness           = 0.031250000
+  min-orthogonality      = 1.000000000
+  totalVolume            = 6257.414238639150 [m^3]
+  firstLayerThicknessMin    = 0.000100000 [m]
+  firstLayerThicknessMedian = 0.000100000 [m]
+  volumeSmoothnessMax    = 1.977041897
+  allPassed              = 1
+  analyticVolume         = 15.707963267949 [m^3]
+  volumeRelErr           = 3.974e+02 (vs analytic)
+wrote revmesh.msh: nodes=44352 cells=40960 faces=126208 in 88.8 ms

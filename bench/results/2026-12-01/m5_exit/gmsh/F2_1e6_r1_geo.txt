@@ -1,0 +1,14 @@
+gmsh F2 geo: cells 99200 (cone r_avg=0.800 z=[0,1.0] + cyl r=1.0 z=[1.0,5.0])
+wrote bench/results/2026-12-01/m5_exit/gmsh/meshes/F2_1e6_r1.msh.geo
+gmsh CLI failed: ) with uv error = 0, but xyz error = 20.5915 in point (1.989044e+01, 2.090569e+00, 4.900000e+00) on surface 1076
+Error   : Unknown curve in extruded surface
+Error   : Unknown curve in extruded surface
+Error   : Unknown curve in extruded surface
+Error   : Unknown curve in extruded surface
+Error   : ------------------------------
+Error   : Mesh generation error summary
+Error   :   546 warnings
+Error   :  3280 errors
+Error   : Check the full log for details
+Error   : ------------------------------
+

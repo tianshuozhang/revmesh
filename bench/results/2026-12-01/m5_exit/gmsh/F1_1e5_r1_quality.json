@@ -1,0 +1,21 @@
+{
+  "mesh": "bench/results/2026-12-01/m5_exit/gmsh/meshes/F1_1e5_r1.msh",
+  "cellCount": 93000,
+  "totalCellCountAllTypes": 109826,
+  "quadFaceRecords": 15920,
+  "hexaFraction": 0.8467940196310527,
+  "hexaFractionVolumeCells": 1.0,
+  "invertedCellCount": 0,
+  "jacobianMin": 0.7654320986730059,
+  "skewnessMax": 0.03333333351366334,
+  "orthogonalityMin": 0.9999999999999996,
+  "totalVolume": 6256.028526569062,
+  "firstLayerThicknessMin": 0.9999999999999999,
+  "firstLayerThicknessMedian": 0.9999999999999999,
+  "volumeSmoothnessMax": 1.469135802648468,
+  "declaredSimplifications": [
+    "first-layer: innermost-radius-band node-column distances (geometric grouping, not block j-indices)",
+    "volume smoothness / orthogonality: .msh face graph (shared-quad adjacency), not block neighbor tables",
+    "volume: divergence-theorem closed form (S5 option B)"
+  ]
+}

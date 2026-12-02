@@ -1,0 +1,5 @@
+gmsh F1 geo: cells 1008000 (nTheta=128 nRadial=64 nAxial=126)
+wrote bench/results/2026-12-01/m5_exit/gmsh/meshes/F1_1e6_r1.msh.geo
+gmsh CLI ok in 6.793s -> bench/results/2026-12-01/m5_exit/gmsh/meshes/F1_1e6_r1.msh
+
+read back: nodes=999938 hex=976500

@@ -9,8 +9,12 @@ namespace stages {
 namespace {
 
 /// 2D cross product (scalar z-component) in the (r, z) plane.
+/// \note z0 unused — kept for API symmetry with 3D cross signatures; the
+///       scalar 2D cross only needs r0 and (r1,z1). Marked (void) to
+///       satisfy -Wunused-parameter under the release -Werror build.
 inline double cross2d(double r0, double z0, double r1, double z1) {
-  return r0 * z1 - z1 * r1; // dimensionless * [m] = [m^2]
+  (void)z0; // dimensionless (API symmetry only)
+  return r0 * z1 - r1 * z1; // [m^2] (r,z components)
 }
 
 /// Compute the outward normal direction at axial station i from the (r,z)
@@ -23,6 +27,8 @@ void surfaceNormal(double rPrev, double zPrev,
                    double rCur, double zCur,
                    double rNext, double zNext,
                    double& nr, double& nz) {
+  (void)rCur; // [m] (station i coordinates kept for API symmetry; central
+  (void)zCur; //      difference uses only i±1, matching S1.2 surface normal)
   // Tangent along the surface polyline (central difference):
   double tr = rNext - rPrev; // [m]
   double tz = zNext - zPrev; // [m]

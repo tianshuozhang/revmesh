@@ -1,0 +1,13 @@
+family,tier,name,nTheta,nRadial
+F1,1e5,cylinder,64,32
+F1,1e6,cylinder,128,64
+F2,1e5,ogive_cone_cyl,64,32
+F2,1e6,ogive_cone_cyl,128,64
+F3,1e5,step_ring_concave,64,32
+F3,1e6,step_ring_concave,128,64
+F4,1e5,bell_sph_ring,64,32
+F4,1e6,bell_sph_ring,128,64
+F5,1e5,rounded_tail,64,32
+F5,1e6,rounded_tail,128,64
+F6,1e5,sweep_grid,64,32
+F6,1e6,sweep_grid,128,64
