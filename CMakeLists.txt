@@ -61,6 +61,13 @@ add_library(revmesh_stages
   core/stages/smooth_omp.cpp
   # TP-14: Hyperbolic march stage (SPEC S4.1–S4.3, Steger–Chaussee 2D).
   core/stages/march.cpp
+  # M6: source-term TTM smoother (SPEC S3.1 "含控制函数 P_d", HexOpt 前置).
+  # Independent component — shares no TU with smooth.cpp (each keeps its
+  # own anonymous-namespace helpers, same pattern as smooth_omp.cpp).
+  core/stages/smooth_src.cpp
+  # L5 prototype: pole-core block (DEVELOPMENT §3.2a option A, phase-2
+  # interior mesh — pole collapse with explicit wedge accounting).
+  core/stages/pole_core.cpp
 )
 target_compile_options(revmesh_stages PRIVATE ${OpenMP_CXX_FLAGS})
 target_link_libraries(revmesh_stages
@@ -259,3 +266,20 @@ add_executable(test_march
 )
 target_link_libraries(test_march PRIVATE revmesh_kernel revmesh_stages)
 add_test(NAME revmesh_march_test COMMAND test_march)
+
+# M6: source-term TTM smoother tests (SPEC S3.1 P_d, DoD ①–④).
+add_executable(test_smooth_src
+  tests/test_smooth_src.cpp
+)
+target_link_libraries(test_smooth_src PRIVATE revmesh_stages)
+add_test(NAME revmesh_smooth_src_test COMMAND test_smooth_src)
+
+# L5 prototype: pole-core block tests (DEVELOPMENT §3.2a option A,
+# phase-2 interior mesh; DoD ①–⑤: generation, volume identity vs the
+# analytic frustum, explicit wedge counts, outer all-hex, interface
+# conformity).
+add_executable(test_pole_core
+  tests/test_pole_core.cpp
+)
+target_link_libraries(test_pole_core PRIVATE revmesh_kernel revmesh_stages)
+add_test(NAME revmesh_pole_core_test COMMAND test_pole_core)
