@@ -8,13 +8,14 @@ namespace revmesh {
 namespace stages {
 namespace {
 
-/// 2D cross product (scalar z-component) in the (r, z) plane.
-/// \note z0 unused — kept for API symmetry with 3D cross signatures; the
-///       scalar 2D cross only needs r0 and (r1,z1). Marked (void) to
-///       satisfy -Wunused-parameter under the release -Werror build.
+/// 2D cross product (scalar z-component) in the (r, z) plane: r0*z1 - r1*z0.
+/// \note Currently unused (the normal computation uses the rotated-tangent
+///       form directly); kept as the documented 2D primitive. The original
+///       `r0*z1 - r1*z1` was a typo (L1 contract review finding) — fixed
+///       to the correct cross-product form; still no callers, dead code
+///       removal deferred to a stage-layer cleanup pass.
 inline double cross2d(double r0, double z0, double r1, double z1) {
-  (void)z0; // dimensionless (API symmetry only)
-  return r0 * z1 - r1 * z1; // [m^2] (r,z components)
+  return r0 * z1 - r1 * z0; // [m^2] (r,z components)
 }
 
 /// Compute the outward normal direction at axial station i from the (r,z)

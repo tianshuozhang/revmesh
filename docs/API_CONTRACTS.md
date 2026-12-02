@@ -1,12 +1,13 @@
 # RevMesh API 契约（API_CONTRACTS）
 
-> 版本：v1.1（**stage 契约第一批冻结**：block2d/sweep，M2 / TP-9；
+> 版本：v1.2（**stage 契约第二批冻结**：march，M4 / TP-14 追补；
 > 变更记录见文末附录）
-> 日期：2026-12-01
-> 依据：DEVELOPMENT.md v0.6 §4.3（冻结时序：M2 退出冻 stage 契约
-> 第一批）、SPEC_ALGORITHMS.md S1/S2/S5/S6、现有 L0/L1/L2 代码
-> （TP-1..TP-8 交付物）
-> 效力：本文档 L0 部分（v1.0）与第 8 章 stage 契约第一批（v1.1）一经
+> 日期：2026-12-02
+> 依据：DEVELOPMENT.md v0.6 §4.3（冻结时序：M4 退出冻 march——
+> 本批为 M4 退出后的正式补冻）、SPEC_ALGORITHMS.md S4.1–S4.3/S7、
+> core/stages/march.{hpp,cpp} 现状（TP-14 交付物，M4 集成验收全绿）
+> 效力：本文档 L0 部分（v1.0）、第 8 章 stage 契约第一批（v1.1）与
+> 第 9 章 stage 契约第二批（v1.2）一经
 > 冻结即为对应公开接口的**唯一契约**；此后任何冻结接口变更必须走 RFC
 > （文档修订：版本号+变更记录先行，DEVELOPMENT.md §4.3）。签名以本
 > 文件抄录为准，与头文件不一致时以先修订本文件、再改代码的顺序闭环。
@@ -15,19 +16,23 @@
 
 ## 0. 冻结范围声明
 
-**本次冻结（v1.1，M2 / TP-9）：第 8 章 stage 契约第一批**——
+**本次冻结（v1.2，M4 退出 / TP-14 追补）：第 9 章 stage 契约第二批**
+——march（含 Status 镜像枚举与 kMarchFallback 的 DAG 触发语义、
+归一化 Jacobian 口径、2D 推进+周向结构继承的域特化、kOk 后置条件）。
+
+**此前冻结（v1.1，M2 / TP-9）：第 8 章 stage 契约第一批**——
 block2d / sweep（含 Status 镜像枚举、r_s(z) 插值与 chord 体积口径、
 L2 SweepStage 的 Config 字段映射）。
 
 **此前冻结（v1.0，M1 / TP-6）：L0 全部六个模块**——math / profile /
 block / topology / quality / io（数据结构与棱/角/面编号约定）。
 
-**不冻结（占位，待 M4 退出时冻结）**：
-- 第 9 章 stage 契约第二部分（march）：**待 M4**。
+**无剩余占位**：L0 + 两批 stage 契约均已冻结。
 
 依据 DEVELOPMENT.md §4.3：M1 不冻 stage 契约，此时各 stage 尚无
 真实实现，冻结将是制度化猜测；M2/M4 退出时契约有实现校准后再冻。
-本次 M2 冻结的两契约已有 TP-7/TP-8 真实实现校准（ctest 11/11 全绿）。
+本次冻结的 march 契约已有 TP-14 真实实现校准（M4 集成验收：
+双曲外流域推进全绿、归一化 Jacobian 口径经集成验收确认）。
 
 ---
 
@@ -647,7 +652,8 @@ class VtuWriter final : public Writer { /* registry 名 "vtu" */
 TP（TP-9 / M2 退出）起冻结；此后任何签名或语义变更必须走 RFC（文档
 修订：版本号 + 变更记录先行）。契约自
 `core/stages/block2d.hpp` / `core/stages/sweep.hpp` 现状提炼，签名以本
-文件抄录为准。march 契约（第 9 章）**仍为占位待冻**（TP-14 / M4）。
+文件抄录为准。march 契约（第 9 章）已于 v1.2（M4 退出 / TP-14 追补）
+冻结。
 
 L1 stage 契约的通用形态（两 stage 一致，冻结）：
 
@@ -783,14 +789,112 @@ orchestration::Status 的映射见本章开头。成功后 BlockSet 持一块
 K 周期 block，`metrics.nodeCount/cellCount` 为该 block 计数；
 `layout()` 暴露最近一次成功的 block2d 结果（测试/遥测用）。
 
-## 9. Stage 契约第二部分（march）——**待 M4**（占位）
+## 9. Stage 契约第二部分（march）——**v1.2 冻结（M4 退出 / TP-14 追补）**
 
-M4 退出（TP-14）时冻结。届时内容：双曲推进的 StageInput/Output
-语义、MARCH_FALLBACK 触发与管线 DAG 分支约定。
+**冻结声明（DEVELOPMENT.md §4.3）**：march stage 契约自本版
+（v1.2 / M4 退出后的正式补冻）起冻结；此后任何签名或语义变更必须走
+RFC（文档修订：版本号 + 变更记录先行，DEVELOPMENT.md §4.3）。契约自
+`core/stages/march.hpp` / `core/stages/march.cpp` 现状提炼，签名以本
+文件抄录为准；与头文件不一致时以先修订本文件、再改代码的顺序闭环。
+
+通用形态与第 8 章一致：只 include L0 头（block/math，§4.1 规则 2）；
+stage 间数据以纯数据结构经 L2 接线传递；Status 为**镜像枚举**
+（`MarchResult::Status`）——L1 不 include L2 头，L2 wrapper 负责
+映射到 `orchestration::Status`（kMarchFallback→kGenerationFailed；
+kInvalidArgument→kInvalidConfig）；**永不抛异常**（§4.6.2）。
+
+### 9.1 march（core/stages/march.hpp，S4.1–S4.3）
+
+```cpp
+namespace revmesh::stages {
+struct MarchInput {
+  // 表面节点坐标，Block flat 布局（i*nj*nk + j*nk + k，k 最快）。
+  // 仅使用 j=0 平面（物面）：调用方传入完整 block 的坐标数组，
+  // stage 读取全部 (i, 0, k) 节点。[m] SoA 数组，长度 ni*nj*nk
+  //（nj 为源 block 的径向维）。
+  const double* surfX = nullptr;
+  const double* surfY = nullptr;
+  const double* surfZ = nullptr;
+  int32_t ni = 0;   // 源 block 网格数（i = 轴向）
+  int32_t nj = 0;   // 仅需 nj>=1（只提取 j=0 平面）
+  int32_t nk = 0;   // 周向（周期）
+  double h1 = 1e-4;          // 首层步长 [m]（S7 默认 1e-4，调用方按 Config 设置）
+  double growthRate = 1.2;   // 增长率 [无量纲]（S7 默认 1.2）
+  int32_t nLayers = 32;      // 推进层数 = 输出 block 的 nj [无量纲]
+  double smoothEps = 0.2;    // 体积平滑系数 ε（S4.1，pyHyp 默认 0.2）[无量纲]
+  double jacobianThreshold = 0.05;  // Jacobian 退化阈值（S4.2）[无量纲]
+  double maxStepCap = 0.0;   // 步长上限 [m]；0 = 自动（0.5×局部表面间距）
+};
+
+struct MarchResult {
+  enum class Status {
+    kOk = 0,
+    kInvalidArgument,
+    kMarchFallback,   // S4.2：3 次重试后 Jacobian 仍退化（§9 DAG 触发）
+  };
+
+  Status status = Status::kInvalidArgument;
+  block::Block block{1, 1, 1, false, false, true};  // kInvalidArgument = 1³ 哨兵；
+                                                    // kMarchFallback = 实际 block（见下）
+  int32_t stepsCompleted = 0;   // 成功完成的层数（fallback 时可 < nLayers）
+};
+
+MarchResult marchBlock(const MarchInput& in);
+}
+```
+
+语义（从现状提炼，冻结）：
+
+- **域特化（S4.3，2D 推进 + 周向结构继承）**：推进在 (r, z) 子午
+  半平面内进行——每个 (i, k) 表面列沿外法向独立推进，周向下标 k 由
+  结构继承携带（θ 不变，节点保持源平面的 cosθ/sinθ 分量比例）。
+  "3D 双曲系统"由此降维为 2D——这是保证全六面体网格的域特化设计。
+  表面 (r, z) 折线取自 j=0 平面 k=0 列（θ=0 → y=0，r = √(x²+y²)）。
+- **推进算法（S4.1–S4.2）**：步 s 的步长 ds = h1·g^s，上限
+  min(ds, 0.5×局部表面最小间距)；maxStepCap > 0 时再取
+  min(ds, maxStepCap)。新层节点沿 2D 表面外法向（中心差分切向
+  旋转 -90°，保证 nr ≥ 0；退化切向时法向取径向向外单位向量）推进。
+  随后施加显式梯形体积平滑滤波（沿 i 向，仅内点，边界固定）：
+  x_i += ε·(x_{i+1} − 2x_i + x_{i−1})。
+- **归一化 Jacobian 口径（TP-14 集成验收关键设计决策，冻结）**：
+  层间单元的退化判据是**归一化 min/mean 比**——对层 s..s+1 的新生
+  单元逐个取角点 0 的三棱 |det|（bit 序角点编号，§5.1 约定；k 向
+  周期 wrap：k+1 按 nk 取模），返回 min/mean。理由（march.cpp
+  实现注释）：原始 det 随单元体积缩放，固定阈值 0.05 会误杀
+  小而形状良好的单元；归一化比在均匀层为 1.0、退化单元 →0。
+  这与 L0 `quality::jacobianMin`（§5.3，min_l|J_l|/mean_l|J_l|）
+  同口径（角点取法为 0 号角点子集，非 8 角点全扫——推进内联校验的
+  计算量取舍，最终质量仍由 L0 quality stage 全量把关）。
+  min_J < jacobianThreshold → 步长减半重试，≤3 次。
+- **kMarchFallback 的 §9 DAG 触发语义（冻结）**：3 次重试后仍
+  min_J < 阈值 → Status = kMarchFallback，stepsCompleted = 已完成
+  层数 s，剩余层（j = s+1..nj−1）以最后良好层复制填充（不残留
+  垃圾数据——§4.4 无静默降级：fallback 是显式可观测状态，调用方
+  据此触发管线 DAG 分支，如改用 sweep 生成该块或报错终止；
+  L2 映射 kMarchFallback→orchestration::kGenerationFailed）。
+  复制填充层仅保证数据确定性，**不**视为有效推进层。
+- **kInvalidArgument**：surfX/Y/Z 任一为空、ni < 2、nk < 3、
+  h1 ≤ 0、growthRate ≤ 0、nLayers < 1（nj ≥ 1 不单独校验——
+  只读 j=0 平面）。结果为 1³ 哨兵 block。
+- **kOk 后置条件**：block extents = (ni, nLayers+1, nk) 且 K 周期；
+  j = 0 平面**逐节点精确**等于源 block j=0 平面（表面复制，坐标
+  位级一致）；j = 1..nLayers 为逐层推进结果；stepsCompleted ==
+  nLayers；cellCount == (ni−1)·nLayers·nk（周期维 k 单元数 = nk，
+  含 wrap 单元，与 API §5.2 kPeriodic 语义一致）；每步 min_J ≥
+  jacobianThreshold；节点填充循环零分配（一次性构造 Block，
+  §4.6.3.5）。
 
 ---
 
 ## 附录：变更记录
+
+### v1.2（2026-12-02，M4 退出 / TP-14 追补：march 冻结）
+
+| # | 变更 | 来源 |
+|---|---|---|
+| 1 | 第 9 章 stage 契约第二批冻结：march（MarchInput/MarchResult 签名与语义、kMarchFallback 的 §9 DAG 触发语义、归一化 Jacobian min/mean 口径、2D 推进+周向结构继承域特化、kOk 后置条件） | DEVELOPMENT §4.3（M4 退出冻 march——本批为正式补冻）/ §9 M4 |
+| 2 | 占位声明移除：L0 + 两批 stage 契约全部冻结，无剩余占位章节 | — |
+| 3 | 文档头版本升 v1.2；冻结范围声明（§0）同步；§8 冻结声明的 march 待冻字样更新 | — |
 
 ### v1.1（2026-12-01，TP-9 / M2 退出）
 
