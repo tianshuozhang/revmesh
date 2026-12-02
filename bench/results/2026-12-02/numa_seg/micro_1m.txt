@@ -1,0 +1,7 @@
+# 10^6 caliber micro_smooth, close/cores
+micro_smooth parallel(threads=8): cells=1024000 iters=50 walltime=0.967 s finalMaxDelta=8.605e-04
+micro_smooth parallel(threads=16): cells=1024000 iters=50 walltime=0.517 s finalMaxDelta=8.605e-04
+micro_smooth parallel(threads=32): cells=1024000 iters=50 walltime=0.305 s finalMaxDelta=8.605e-04
+micro_smooth parallel(threads=64): cells=1024000 iters=50 walltime=0.180 s finalMaxDelta=8.605e-04
+micro_smooth parallel(threads=64): cells=1024000 iters=50 walltime=0.190 s finalMaxDelta=8.605e-04
+micro_smooth parallel(threads=64): cells=1024000 iters=50 walltime=0.229 s finalMaxDelta=8.605e-04

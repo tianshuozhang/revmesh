@@ -1,0 +1,13 @@
+# OMP_PLACES=cores OMP_PROC_BIND=close; OMP_NUM_THREADS=64 explicit
+# scaling_smooth 460 64 340 50 3 32 64
+# scaling_smooth (TP-13 / M3 exit) — F1 caliber
+# ni=460 nj=64 nTheta=340 cells=9987840 nodes=10166000
+# iters=50 reps=3 (median of reps reported)
+# OMP_PROC_BIND=close OMP_PLACES=cores OMP_NUM_THREADS(env)=64
+# loadavg: 6.11 13.76 15.05 6/4854 2223532
+# max_threads(runtime)=64
+#
+# threads sweep_med_s smooth_med_s total_med_s speedup efficiency
+32 0.055 5.152 5.208 1.00 0.031
+64 0.056 4.231 4.286 1.22 0.019
+# loadavg (end): 23.78 17.19 16.14 6/4911 2224010

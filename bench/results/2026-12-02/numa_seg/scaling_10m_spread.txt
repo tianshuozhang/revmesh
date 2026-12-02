@@ -1,0 +1,13 @@
+# OMP_PLACES=cores OMP_PROC_BIND=spread (64t spread across 4 NUMA nodes)
+# scaling_smooth (TP-13 / M3 exit) — F1 caliber
+# ni=460 nj=64 nTheta=340 cells=9987840 nodes=10166000
+# iters=50 reps=3 (median of reps reported)
+# OMP_PROC_BIND=spread OMP_PLACES=cores OMP_NUM_THREADS(env)=64
+# loadavg: 18.45 16.40 15.91 6/4821 2224439
+# max_threads(runtime)=64
+#
+# threads sweep_med_s smooth_med_s total_med_s speedup efficiency
+32 0.055 6.222 6.277 1.00 0.031
+64 0.058 4.511 4.569 1.37 0.021
+128 0.058 8.176 8.234 0.76 0.006
+# loadavg (end): 51.06 24.64 18.68 6/4977 2225469

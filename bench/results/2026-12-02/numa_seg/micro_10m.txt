@@ -1,0 +1,12 @@
+micro_smooth serial: cells=1024000 iters=50 walltime=7.519 s finalMaxDelta=8.605e-04 (sweep 0.007 s)
+micro_smooth parallel(threads=8): cells=1024000 iters=50 walltime=0.963 s finalMaxDelta=8.605e-04
+micro_smooth serial: cells=1024000 iters=50 walltime=7.411 s finalMaxDelta=8.605e-04 (sweep 0.007 s)
+micro_smooth parallel(threads=16): cells=1024000 iters=50 walltime=0.522 s finalMaxDelta=8.605e-04
+micro_smooth serial: cells=1024000 iters=50 walltime=7.415 s finalMaxDelta=8.605e-04 (sweep 0.007 s)
+micro_smooth parallel(threads=32): cells=1024000 iters=50 walltime=0.330 s finalMaxDelta=8.605e-04
+micro_smooth serial: cells=1024000 iters=50 walltime=7.399 s finalMaxDelta=8.605e-04 (sweep 0.007 s)
+micro_smooth parallel(threads=64): cells=1024000 iters=50 walltime=0.193 s finalMaxDelta=8.605e-04
+micro_smooth serial: cells=1024000 iters=50 walltime=7.343 s finalMaxDelta=8.605e-04 (sweep 0.007 s)
+micro_smooth parallel(threads=64): cells=1024000 iters=50 walltime=0.246 s finalMaxDelta=8.605e-04
+micro_smooth serial: cells=1024000 iters=50 walltime=7.440 s finalMaxDelta=8.605e-04 (sweep 0.007 s)
+micro_smooth parallel(threads=64): cells=1024000 iters=50 walltime=0.177 s finalMaxDelta=8.605e-04

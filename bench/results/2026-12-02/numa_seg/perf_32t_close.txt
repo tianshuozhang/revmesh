@@ -1,0 +1,4 @@
+    13,804,423,048      cache-misses:u                                              
+     5,140,817,820      LLC-load-misses:u         #   57.41% of all LL-cache accesses
+     8,954,672,434      LLC-loads:u                                                 
+       5.198758740 seconds time elapsed

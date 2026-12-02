@@ -30,6 +30,8 @@
 //   without serialization.
 #include "core/stages/smooth_omp.hpp"
 
+#include <omp.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <vector>
@@ -38,6 +40,69 @@ namespace revmesh {
 namespace stages {
 
 namespace {
+
+// ---- NUMA-domain segmentation (TP-13 M3-exit follow-up, L2) ---------------
+// Goal (m3_exit/summary.md bottleneck (a)): the color lists' static
+// workshare slices each thread's node range across the WHOLE flat array
+// (488 MB coefficients + 240 MB coordinates >> 64 MB L3 per node), so at
+// >32 threads every thread streams remote memory. Fix: partition each
+// color's node list into SEGMENTS — contiguous flat-id (i-row-aligned)
+// intervals, one per thread. A thread's whole working set (its own
+// nodes' coordinates, its 6 coefficient loads, its 18-neighbor reads —
+// all within rowLo*nj*nk-nk .. rowHi*nj*nk+nk flat distance) then
+// spans a contiguous array window instead of the whole array. With
+// OMP_PROC_BIND=close the thread-to-place numbering makes consecutive
+// segments map to consecutive cores/NUMA domains, so each segment's
+// window is NUMA-local for the thread that owns it.
+// Segments of one color are independent (same stencil-separation
+// argument as before: nodes of one color never read each other — a
+// segment's stencil reads that cross its boundary hit OTHER colors'
+// nodes, which no thread of the current color writes); colors remain
+// SEQUENTIAL, so the Gauss-Seidel-across-colors semantics of the
+// serial golden reference are bit-identically preserved. The
+// per-node arithmetic is untouched, and the max reduction is
+// order-exact — thread-count invariance and determinism hold exactly
+// as before (test_smooth_omp gate).
+//
+// Segment count: min(team size, place count) when the runtime exposes
+// places (OpenMP >= 4.0, NCS gcc 10.3 libgomp; OMP_PLACES=cores makes
+// each place one core), else team size. The mapping is only a LOCALITY
+// hint: correctness never depends on it (any thread can process any
+// segment without a race).
+
+/// One segment of one color: that color's node flat ids inside one
+/// contiguous (i,j)-row-aligned interval of i-rows (row = one i, all
+/// interior j,k). Dimensionless ids, ascending.
+struct ColorSegment {
+  std::vector<int64_t> nodes; // flat node ids, ascending
+};
+
+/// Number of segments for a color sweep at the given team size.
+/// @param numThreads team size that will execute the color sweeps
+int32_t numaSegmentsFor(int numThreads);
+
+int32_t numaSegmentsFor(int numThreads) {
+  // int32: segment counts are small (<= thread count).
+  const int numPlaces = omp_get_num_places();
+  if (numThreads <= 1) {
+    return 1;
+  }
+  if (numPlaces <= 1) {
+    // No place info (OMP_PLACES unset): fall back to team-size
+    // segmentation — the flat-id split alone still localizes each
+    // thread's stream to a contiguous array interval (the previous
+    // static workshare strided every thread across the whole array).
+    return numThreads;
+  }
+  // Chunk the flat place list into numThreads contiguous groups; each
+  // thread's group is its NUMA domain (OMP_PROC_BIND=close numbering:
+  // thread t -> places [t*P/T, (t+1)*P/T)). Threads whose group spans a
+  // node boundary straddle two domains — unavoidable without OS-level
+  // CPU introspection; the segment split still localizes the majority
+  // of their stream. numSegments == numThreads keeps the parallel-for
+  // over segments a pure 1:1 static partition (deterministic).
+  return numThreads < numPlaces ? numThreads : numPlaces;
+}
 
 /// Minimum color count (same as the serial golden reference, smooth.cpp).
 /// [dimensionless]
@@ -172,17 +237,50 @@ SmoothResult smoothBlockOmp(const SmoothInput& in) {
     }
   }
 
-  // Color-partitioned interior node lists (flat ids), built once.
-  std::vector<std::vector<int64_t>> colorNodes(
-      static_cast<std::size_t>(in.nColors));
+  // Color-partitioned interior node lists (flat ids), built once —
+  // NUMA-segmented: each color's list is split into numSegments
+  // contiguous i-row-aligned segments (one per NUMA domain, see
+  // numaSegmentsFor). Each segment OWNS its core rows only (no node
+  // appears in two segments — one update per color pass, exactly as
+  // before); stencil READS may cross into the neighbor segment's rows,
+  // but those reads hit OTHER colors' nodes in the shared coordinate
+  // arrays, which no thread of the current color writes — race-free,
+  // and the read stream stays within rowLo-nj..rowHi+nj flat distance
+  // of the segment (locality is what the split buys).
+  // The UNION over segments of one color is exactly the previous flat
+  // colorNodes[c] list (same ids, same ascending order) — only the
+  // partitioning changed, so the swept node set and per-node arithmetic
+  // are identical to the pre-segmentation version.
+  const int32_t numSegments = numaSegmentsFor(omp_get_max_threads());
+  // [color][segment] -> ColorSegment (flat ids of that color inside that
+  // segment's i-row interval).
+  std::vector<std::vector<ColorSegment>> colorSegments(
+      static_cast<std::size_t>(in.nColors),
+      std::vector<ColorSegment>(static_cast<std::size_t>(numSegments)));
   std::size_t interiorCount = 0;
   {
-    const std::size_t perColor =
-        nn / static_cast<std::size_t>(in.nColors) + 1u;
-    for (auto& c : colorNodes) {
-      c.reserve(perColor);
+    const std::size_t perColorPerSeg =
+        nn / static_cast<std::size_t>(in.nColors) /
+            static_cast<std::size_t>(numSegments) +
+        1u;
+    for (auto& segs : colorSegments) {
+      for (auto& seg : segs) {
+        seg.nodes.reserve(perColorPerSeg);
+      }
     }
+    // Interior i-row count and per-segment row split (row-aligned).
+    const int32_t nRows = iHi - iLo + 1; // dimensionless, >= 1 here
+    // int32 arithmetic: counts are < 2^31 by the Block precondition.
+    const int32_t rowsPerSeg =
+        (nRows + numSegments - 1) / numSegments; // dimensionless
     for (int32_t i = iLo; i <= iHi; ++i) {
+      // Segment of this i-row: (i - iLo) / rowsPerSeg clamped to the
+      // last segment (rounding tail rows into the final segment).
+      const int32_t rowIdx = i - iLo; // dimensionless, >= 0
+      int32_t segIdx = rowIdx / rowsPerSeg; // dimensionless
+      if (segIdx > numSegments - 1) {
+        segIdx = numSegments - 1;
+      }
       for (int32_t j = jLo; j <= jHi; ++j) {
         for (int32_t k = kLo; k <= kHi; ++k) {
           // Weighted coloring; int64 arithmetic avoids the (theoretical)
@@ -191,8 +289,9 @@ SmoothResult smoothBlockOmp(const SmoothInput& in) {
               static_cast<int64_t>(i) + 2 * static_cast<int64_t>(j) +
               3 * static_cast<int64_t>(k);
           const int64_t colorId = weighted % in.nColors;
-          colorNodes[static_cast<std::size_t>(colorId)].push_back(
-              blk.grid().flat(i, j, k));
+          colorSegments[static_cast<std::size_t>(colorId)]
+                       [static_cast<std::size_t>(segIdx)]
+                           .nodes.push_back(blk.grid().flat(i, j, k));
           ++interiorCount;
         }
       }
@@ -258,18 +357,33 @@ SmoothResult smoothBlockOmp(const SmoothInput& in) {
 
     // 2. One multicolor sweep: per color an in-place Jacobi-style pass.
     //    Colors are sequential (Gauss-Seidel across colors); WITHIN one
-    //    color the node list is parallelized — nodes of one color never
-    //    read each other (stencil separation, smooth.hpp).
+    //    color the NUMA SEGMENTS are parallelized — each segment is a
+    //    contiguous flat-id interval of that color's nodes, so a
+    //    thread's whole working set (its own coordinates + its 6
+    //    coefficient loads + its 18-neighbor reads, all within
+    //    rowLo-nj..rowHi+nj flat distance) is NUMA/cache local. Nodes
+    //    of one color never read each other (stencil separation,
+    //    smooth.hpp) — segments of one color are independent, and any
+    //    thread may take any segment without a race (the segment
+    //    assignment is a locality hint only).
     double maxDelta = 0.0; // [m]
     for (int32_t color = 0; color < in.nColors; ++color) {
-      const std::vector<int64_t>& nodes =
-          colorNodes[static_cast<std::size_t>(color)];
+      const std::vector<ColorSegment>& segments =
+          colorSegments[static_cast<std::size_t>(color)];
       // Deterministic max reduction (§4.6.3.7): max is exactly
       // associative+commutative on finite doubles, so the OpenMP
       // reduction produces the same value for any thread count — no
       // serialization needed, unlike a floating-point sum.
-#pragma omp parallel for reduction(max : maxDelta) schedule(static)
-      for (std::size_t q = 0; q < nodes.size(); ++q) {
+      // schedule(static) with one iteration per segment: thread t gets
+      // segment t (deterministic 1:1 when numSegments == team size;
+      // fewer segments than threads leaves threads idle exactly like
+      // the previous static split of a short color list).
+#pragma omp parallel for reduction(max : maxDelta) schedule(static) \
+    num_threads(numSegments)
+      for (int32_t s = 0; s < numSegments; ++s) {
+        const std::vector<int64_t>& nodes =
+            segments[static_cast<std::size_t>(s)].nodes;
+        for (std::size_t q = 0; q < nodes.size(); ++q) {
         const int64_t f = nodes[q];
         // Recover (i,j,k) from flat = i*nj*nk + j*nk + k (k fastest).
         const int32_t k = static_cast<int32_t>(f % nk);
@@ -346,7 +460,8 @@ SmoothResult smoothBlockOmp(const SmoothInput& in) {
           // touches it (stencil separation, smooth.hpp).
           in.block.setNode(i, j, k, newX, newY, newZ);
         }
-      }
+        } // q (nodes of segment s)
+      } // s (NUMA segments of this color)
     }
 
     res.maxDeltaHistory.push_back(maxDelta); // [m]
