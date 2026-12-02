@@ -1,0 +1,20 @@
+{
+  "arm": "RevMesh",
+  "refinement_ratio_r": 1.3414634146341464,
+  "errors_l2": {
+    "coarse": 0.0026714762406800097,
+    "mid": 0.0014969884209591416,
+    "fine": 0.0007891670723914602
+  },
+  "error_ratio_e32_over_e21": 1.7845670703106422,
+  "monotone_convergence": true,
+  "observed_order_p": 1.9715878366590887,
+  "observed_order_p_fine_pair": 2.179432738604935,
+  "gci_fine": 1.4290079271133835,
+  "nodes": {
+    "coarse": 49200,
+    "mid": 120384,
+    "fine": 308880
+  },
+  "p_pass_1p6": true
+}

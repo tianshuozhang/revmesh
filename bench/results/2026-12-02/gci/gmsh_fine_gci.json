@@ -1,0 +1,20 @@
+{
+  "arm": "gmsh",
+  "refinement_ratio_r": 1.353846153846154,
+  "errors_l2": {
+    "coarse": 0.002788148957280095,
+    "mid": 0.0016484802374698172,
+    "fine": 0.0007893348285415327
+  },
+  "error_ratio_e32_over_e21": 1.6913450910151688,
+  "monotone_convergence": true,
+  "observed_order_p": 1.7346919102734515,
+  "observed_order_p_fine_pair": 2.4308287826083985,
+  "gci_fine": 1.96797935082003,
+  "nodes": {
+    "coarse": 43296,
+    "mid": 107520,
+    "fine": 284592
+  },
+  "p_pass_1p6": true
+}

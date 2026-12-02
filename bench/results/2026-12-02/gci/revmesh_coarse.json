@@ -1,0 +1,10 @@
+{
+  "nodes": 49200,
+  "hexCells": 46080,
+  "nax": 41,
+  "nrad": 25,
+  "nthe": 48,
+  "l2err": 0.0026714762406800097,
+  "linferr": 0.004990625135892657,
+  "mesh": "bench/results/2026-12-02/gci/revmesh_coarse.msh"
+}

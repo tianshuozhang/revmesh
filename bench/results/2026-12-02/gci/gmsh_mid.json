@@ -1,0 +1,10 @@
+{
+  "nodes": 107520,
+  "hexCells": 102300,
+  "nax": 56,
+  "nrad": 32,
+  "nthe": 61,
+  "l2err": 0.0016484802374698172,
+  "linferr": 0.0030964333225842466,
+  "mesh": "bench/results/2026-12-02/gci/gmsh_mid.msh"
+}
